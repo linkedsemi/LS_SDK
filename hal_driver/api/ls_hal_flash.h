@@ -1,7 +1,6 @@
 #ifndef LS_HAL_FLASH_H_
 #define LS_HAL_FLASH_H_
-#include <stdint.h>
-#include <stdbool.h>
+#include "hal_flash_int.h"
 
 #ifdef __cplusplus
 extern "C" {
@@ -15,18 +14,10 @@ extern "C" {
  *  @{
  */
 
-struct hal_flash_env
-{
-    void *reg;
-    bool dual_mode_only;
-    bool continuous_mode_enable;
-    bool writing;
-    uint8_t suspend_count;
-    bool continuous_mode_on;
-    bool addr4b;
-};
-
 extern struct hal_flash_env flash1;
+#if defined(QSH)
+extern struct hal_flash_env flash2;
+#endif
 
 /// Flash Page Size
 #define FLASH_PAGE_SIZE (256)
@@ -39,6 +30,7 @@ extern struct hal_flash_env flash1;
 
 /** \brief Initialize SPI Flash driver */
 void hal_flashx_init(struct hal_flash_env *env);
+void hal_flashx_noreset_init(struct hal_flash_env *env);
 
 bool hal_flashx_inited(struct hal_flash_env *env);
 

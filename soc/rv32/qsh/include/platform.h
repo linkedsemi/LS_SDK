@@ -1,26 +1,40 @@
 #ifndef PLATFORM_H_
 #define PLATFORM_H_
+
 #include <stdint.h>
 #include <stdbool.h>
 #include <errno.h>
+#include "common.h"
 #include "field_manipulate.h"
 #include "sdk_config.h"
-#include "core_rv32.h"
+#include "csi_core.h"
 #include "qsh.h"
-#include "reg_sysc_sec_cpu.h"
+#include "perf_event_list.h"
+#include "dmac_config.h"
+#include "iopmp.h"
+#include "ls_soc_clock.h"
+#include "ls_soc_gpio_def.h"
+#include "ls_soc_gpio.h"
+#include "ls_soc_pinmux.h"
+#include "ls_soc_reset.h"
+#include "per_func_mux.h"
+#include "qspiv2_config.h"
+#include "reg_app_pmu_rg.h"
+#include "reg_base_addr.h"
+#include "reg_exti_type.h"
+#include "reg_sec_pmu_rg.h"
+#include "reg_sysc_app_awo.h"
 #include "reg_sysc_app_cpu.h"
-#include "reg_sysc_sec_per.h"
 #include "reg_sysc_app_per.h"
 #include "reg_sysc_sec_awo.h"
-#include "reg_sysc_app_awo.h"
-#include "reg_sec_pmu_rg.h"
-#include "reg_app_pmu_rg.h"
-#include <ls_soc_clock.h>
-#include <ls_soc_reset.h>
-#include <ls_soc_gpio.h>
-#include <ls_soc_gpio_def.h>
-#include <per_func_mux.h>
-
+#include "reg_sysc_sec_cpu.h"
+#include "reg_sysc_sec_per.h"
+#include "sdk_default_config.h"
+#include "sys_stat.h"
+#include <time.h>
+#ifdef __cplusplus
+extern "C" {
+#endif
 
 #ifndef __ASM
 #define __ASM                   __asm     /*!< asm keyword for GNU Compiler */
@@ -44,7 +58,7 @@ __ALWAYS_STATIC_INLINE void e906_init()
     MODIFY_REG(value,0x6000,0x2000); 
     __set_MSTATUS(value);//enable fpu
     value = __get_MHCR();
-    value |= (CACHE_MHCR_RS_Msk | CACHE_MHCR_BPE_Msk | CACHE_MHCR_L0BTB_Msk);
+    value |= (CACHE_MHCR_RS_Msk | CACHE_MHCR_BPE_Msk | CACHE_MHCR_BTB_Msk);
     __set_MHCR(value);
 }
 
@@ -60,6 +74,18 @@ void flash_swint_init();
 
 void clk_flash_init();
 
+void clk_flashx_init(void *reg);
+
+void cpu_600M_ahb_300M_qspi_200M_init(void);
+
+void rom_delay(uint32_t us);
+
+void enable_dpll();
+
+void disable_dpll();
+
+void dpll_qspi_clk_config_and_clk_switch();
+
 #ifdef FREERTOS
 #define FLASH_SWINT_HANDLER OS_SWINT_Handler
 #else
@@ -70,7 +96,7 @@ void clk_flash_init();
 void rom_delay(uint32_t us);
 #define DELAY_US(a) rom_delay(a)
 #else
-#define DELAY_US(a) rv32_delay_asm((a)*SDK_HCLK_MHZ/5,1)
+#define DELAY_US(a) rv32_delay_asm((a)*600/3,1)//qsh cpu600M
 #endif
 #define DELAY_MS(a) DELAY_US((a)*1000)
 
@@ -155,6 +181,40 @@ __ALWAYS_STATIC_INLINE bool is_app_cpu_running(void)
 {
     return (SYSC_SEC_CPU->APP_CPU_SRST > 0);
 }
+
+static inline uint32_t flash_get_current_time(void)
+{
+    return __get_MTIME();
+}
+
+static inline uint32_t flash_time_us2ticks(uint32_t us)
+{
+    return 600*us;
+}
+
+#if defined(__ZEPHYR__)
+#include <zephyr/sys/atomic.h>
+#else
+static inline bool atomic_cas_ram(long *ptr, long oldval, long newval)
+{
+    if(*ptr == oldval) {
+        *ptr = newval;
+        return true;
+    } else {
+        return false;
+    }
+}
+
+static inline long atomic_inc(long *ptr)
+{
+    return ++(*ptr);
+}
+
+static inline long atomic_dec(long *ptr)
+{
+    return --(*ptr);
+}
+#endif
 
 static inline int soc_eth_tx_delay_set(uint32_t addr, uint8_t delay)
 {
@@ -244,6 +304,11 @@ error:
     return ret;
 }
 
+__ALWAYS_STATIC_INLINE bool ls_clock_control_is_on(uint32_t base, uint32_t reg, uint8_t set_pos, uint8_t clr_pos)
+{
+    return (*(volatile uint32_t *)(base + reg) & (1 << set_pos)) > 0;
+}
+
 __ALWAYS_STATIC_INLINE void ls_clock_control_on(uint32_t base, uint32_t reg, uint8_t set_pos, uint8_t clr_pos)
 {
     (void)clr_pos;
@@ -254,6 +319,11 @@ __ALWAYS_STATIC_INLINE void ls_clock_control_off(uint32_t base, uint32_t reg, ui
 {
     (void)set_pos;
     *(volatile uint32_t *)(base + reg) = 1 << clr_pos;
+}
+
+__ALWAYS_STATIC_INLINE bool ls_reset_line_is_assert(uint32_t base, uint32_t reg, uint8_t set_pos, uint8_t clr_pos)
+{
+    return (*(volatile uint32_t *)(base + reg) & (1 << clr_pos)) == 0;
 }
 
 __ALWAYS_STATIC_INLINE void ls_reset_line_assert(uint32_t base, uint32_t reg, uint8_t set_pos, uint8_t clr_pos)
@@ -273,5 +343,46 @@ __ALWAYS_STATIC_INLINE void ls_reset_line_toggle(uint32_t base, uint32_t reg, ui
     ls_reset_line_assert(base, reg, set_pos, clr_pos);
     ls_reset_line_deassert(base, reg, set_pos, clr_pos);
 }
+
+__ALWAYS_STATIC_INLINE void ls_clock_control_on_reset_line_toggle(uint32_t clk_base,
+                                                                  uint32_t clk_reg,
+                                                                  uint8_t clk_set_pos,
+                                                                  uint8_t clk_clr_pos,
+                                                                  uint32_t rst_base,
+                                                                  uint32_t rst_reg,
+                                                                  uint8_t rst_set_pos,
+                                                                  uint8_t rst_clr_pos)
+{
+    ls_clock_control_off(clk_base, clk_reg, clk_set_pos, clk_clr_pos);
+    ls_reset_line_toggle(rst_base, rst_reg, rst_set_pos, rst_clr_pos);
+    ls_clock_control_on(clk_base, clk_reg, clk_set_pos, clk_clr_pos);
+}
+
+__ALWAYS_STATIC_INLINE void ls_clock_control_on_reset_line_toggle_once(uint32_t clk_base,
+                                                                       uint32_t clk_reg,
+                                                                       uint8_t clk_set_pos,
+                                                                       uint8_t clk_clr_pos,
+                                                                       uint32_t rst_base,
+                                                                       uint32_t rst_reg,
+                                                                       uint8_t rst_set_pos,
+                                                                       uint8_t rst_clr_pos)
+{
+    if (!ls_clock_control_is_on(clk_base, clk_reg, clk_set_pos, clk_clr_pos)) {
+        ls_clock_control_on_reset_line_toggle(clk_base, clk_reg, clk_set_pos, clk_clr_pos, rst_base, rst_reg, rst_set_pos, rst_clr_pos);
+    }
+}
+
+/* LVD33 (Low Voltage Detection) simplified API */
+void lvd_init(uint8_t threshold_level);
+void lvd_set_callback(void (*callback)(void));
+void lvd_isr(void);   /* Public ISR symbol; caller must wire it to PMU_LVD_IRQN */
+
+void rtc_timer_init(void);
+int rtc_timer_set_time(struct tm *timeptr);
+int rtc_timer_get_time(struct tm *timeptr);
+
+#ifdef __cplusplus
+}
+#endif
 
 #endif

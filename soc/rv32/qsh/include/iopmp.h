@@ -1,7 +1,13 @@
 #ifndef _IOPMP_H
 #define _IOPMP_H
 
+#include <stdint.h>
+#include <stdbool.h>
 #include <errno.h>
+
+#ifdef __cplusplus
+extern "C" {
+#endif
 
 #define IOPMP_MD_CFG      0x00
 #define IOPMP_CFG0        0x04
@@ -22,6 +28,9 @@
 #define IOPMP_MODE_TOR    0x1
 #define IOPMP_MODE_NA4    0x2
 #define IOPMP_MODE_NAPOT  0x3
+
+#define PMPCFG_STRIDE sizeof(unsigned long)
+#define PMPCFG_SLOTS  8
 
 typedef union {
     uint32_t value;
@@ -48,20 +57,33 @@ typedef union {
 typedef union {
     uint32_t value;
     struct {
-        iopmp_cfg_attr_t arr[4];
+        iopmp_cfg_attr_t arr[PMPCFG_STRIDE];
     };
 } iopmp_cfg_t;
 
-#if !defined(KERNEL)
-static ALWAYS_INLINE void sys_write32(uint32_t data, mem_addr_t addr)
-{
-    *(volatile uint32_t *)addr = data;
-}
-#endif
-
 inline static uint32_t addr2napot(uint32_t addr, uint64_t size)
 {
-    return ((addr >> 2) |(size - 1) >> 3);
+    return (addr >> 2) | ((size - 1) >> 3);
+}
+
+inline static uint32_t napot_reg2size(uint32_t reg)
+{
+    uint32_t mask = ((reg ^ (reg + 1)) >> 1);
+    return ((mask << 3) | 0x7) + 1;
+}
+
+inline static uint32_t napot_reg2addr(uint32_t reg)
+{
+    uint32_t mask = ((reg ^ (reg + 1)) >> 1);
+    return (reg & ~mask) << 2;
+}
+
+inline static uint32_t napot_reg2addr_size(uint32_t reg, uint32_t *addr, uint32_t *size)
+{
+    uint32_t mask = ((reg ^ (reg + 1)) >> 1);
+    *addr = (reg & ~mask) << 2;
+    *size = ((mask << 3) | 0x7) + 1;
+    return 0;
 }
 
 inline static void iopmp_config_enable(uint32_t dev, bool enable)
@@ -69,32 +91,65 @@ inline static void iopmp_config_enable(uint32_t dev, bool enable)
     md_cfg_t md_cfg;
     md_cfg.IOPMP_EN = 1;
     md_cfg.MD_EN = 1;
-    sys_write32(md_cfg.value, dev + IOPMP_MD_CFG);
+    *(volatile uint32_t *)(dev + IOPMP_MD_CFG) = md_cfg.value;
+}
+
+inline static bool iopmp_is_enable(uint32_t dev)
+{
+    md_cfg_t md_cfg;
+    md_cfg.value = *(volatile uint32_t *)(dev + IOPMP_MD_CFG);
+    return md_cfg.IOPMP_EN;
 }
 
 inline static void iopmp_set_pmpaddrx(uint32_t dev, uint8_t idx, uint32_t addr)
 {
-    uint32_t reg = dev + IOPMP_ADDR0 + (idx * 4);
-    sys_write32(addr, reg);
+    uint32_t reg = dev + IOPMP_ADDR0 + (idx * sizeof(uint32_t));
+    *(volatile uint32_t *)reg = addr;
 }
 
-inline static void iopmp_set_pmpxcfg(uint32_t dev, uint8_t idx, iopmp_cfg_attr_t attr)
+inline static uint32_t iopmp_get_pmpaddrx(uint32_t dev, uint8_t idx)
 {
-    uint32_t reg = dev + IOPMP_CFG0 + ((idx / 4) * 4);
+    uint32_t reg = dev + IOPMP_ADDR0 + (idx * sizeof(uint32_t));
+    return *(volatile uint32_t *)reg;
+}
+
+inline static void iopmp_set_pmpxcfg(uint32_t dev, uint8_t idx, uint32_t val)
+{
+    uint32_t reg = dev + IOPMP_CFG0 + (idx * sizeof(uint32_t));
+    *(volatile uint32_t *)reg = val;
+}
+
+inline static uint32_t iopmp_get_pmpxcfg(uint32_t dev, uint8_t idx)
+{
+    uint32_t reg = dev + IOPMP_CFG0 + (idx * sizeof(uint32_t));
+    return *(volatile uint32_t *)reg;
+}
+
+inline static void iopmp_set_pmpxcfg_by_idx(uint32_t dev, uint8_t idx, iopmp_cfg_attr_t attr)
+{
+    uint32_t reg = dev + IOPMP_CFG0 + ROUND_DOWN(idx, PMPCFG_STRIDE);
     iopmp_cfg_t iopmp_cfg;
-    iopmp_cfg.value = sys_read32(reg);
-    iopmp_cfg.arr[idx % 4].value = attr.value;
-    sys_write32(iopmp_cfg.value, reg);
+    iopmp_cfg.value = *(volatile uint32_t *)reg;
+    iopmp_cfg.arr[idx % PMPCFG_STRIDE].value = attr.value;
+    *(volatile uint32_t *)reg = iopmp_cfg.value;
+}
+
+inline static uint32_t iopmp_get_pmpxcfg_by_idx(uint32_t dev, uint8_t idx)
+{
+    uint32_t reg = dev + IOPMP_CFG0 + ROUND_DOWN(idx, PMPCFG_STRIDE);
+    iopmp_cfg_t iopmp_cfg;
+    iopmp_cfg.value = *(volatile uint32_t *)reg;
+    return iopmp_cfg.arr[idx % PMPCFG_STRIDE].value;
 }
 
 inline static void iopmp_config_region(uint32_t dev, uint8_t idx, uint32_t addr, iopmp_cfg_attr_t attr)
 {
-    if (idx > 7) {
+    if (idx >= PMPCFG_SLOTS) {
         return;
     }
 
     iopmp_set_pmpaddrx(dev, idx, addr);
-    iopmp_set_pmpxcfg(dev, idx, attr);
+    iopmp_set_pmpxcfg_by_idx(dev, idx, attr);
 }
 
 #if !defined(IS_POWER_OF_TWO)
@@ -134,5 +189,9 @@ inline static void iopmp_config_region_tor(uint32_t dev, uint8_t idx, uint32_t a
     };
     iopmp_config_region(dev, idx, addr, iopmp_cfg_attr);
 }
+
+#ifdef __cplusplus
+}
+#endif
 
 #endif /* _IOPMP_H */

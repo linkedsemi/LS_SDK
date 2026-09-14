@@ -11,6 +11,8 @@
 #include "reg_sysc_app_awo.h"
 #include "reg_sec_pmu_rg.h"
 #include "reg_app_pmu_rg.h"
+#include "ls_hal_flash.h"
+#include "ls_msp_qspiv2.h"
 #include "compile_flag.h"
 #include "log.h"
 #include "stdio.h"
@@ -559,13 +561,18 @@ void io_pull_write(uint8_t pin,io_pull_type_t pull)
 uint8_t io_pull_read(uint8_t pin)
 {
     gpio_port_pin_t *x = (gpio_port_pin_t *)&pin;
+    uint32_t pu1_pu0 = APP_PMU->IO_CFG[x->port].PU1_PU0;
+    uint32_t pd_pu2 = APP_PMU->IO_CFG[x->port].PD_PU2;
 
-    uint8_t bit0 = APP_PMU->IO_CFG[x->port].PU1_PU0 & (1<<x->num);
-    uint8_t bit1 = APP_PMU->IO_CFG[x->port].PU1_PU0 & (1<<x->num<<16);
-    uint8_t bit2 = APP_PMU->IO_CFG[x->port].PD_PU2 & (1<<x->num);
-    uint8_t bit3 = APP_PMU->IO_CFG[x->port].PD_PU2 & (1<<x->num<<16);
+    uint32_t pull = (((pd_pu2 >> x->num) & 0x1) << 2)
+                  | (((pu1_pu0 >> (x->num + 16)) & 0x1) << 1)
+                  | ((pu1_pu0 >> x->num) & 0x1);
 
-    return bit0 | (bit1 << 1) | (bit2 << 2) | (bit3 << 3);
+    if ((pd_pu2 >> (x->num + 16)) & 0x1)
+    {
+        return (pull == 7) ? IO_PULL_UP_DOWN : IO_PULL_DOWN;
+    }
+    return pull;
 }
 
 void io_drive_capacity_write(uint8_t pin, io_drive_type_t drive)
@@ -818,10 +825,10 @@ static uint8_t pin2func_io(gpio_port_pin_t *x)
     return x->port * 16 + x->num;
 }
 
-void per_func_enable(uint8_t pin, uint8_t func_num)
+void XIP_BANNED_FUNC(per_func_enable,uint8_t pin, uint8_t func_num)
 {
     gpio_port_pin_t *x = (gpio_port_pin_t *)&pin;
-    SYSC_APP_AWO->IO_FUNC[func_num][x->port >> 1] |= 1 << (((x->port % 2) * 16)+ x->num);
+    SYSC_APP_AWO->IO_FUNC[func_num&0x3][x->port >> 1] |= 1 << (((x->port % 2) * 16)+ x->num);
 }
 
 bool is_per_func_enable(uint8_t pin, uint8_t func_num)
@@ -1304,7 +1311,7 @@ void pinmux_dwuart4_deinit()
 //     per_func_disable(pin2func_io((gpio_port_pin_t *)&owm_pin));
 // }
 
-ROM_SYMBOL void pinmux_hal_flash_init(void)
+ROM_SYMBOL void XIP_BANNED_FUNC(pinmux_hal_flash_init,)
 {
     per_func_enable(QSPI1_CLK_PIN, PINMUX_FUNC2);
     per_func_enable(QSPI1_CSN_PIN, PINMUX_FUNC2);
@@ -1319,7 +1326,7 @@ ROM_SYMBOL void pinmux_hal_flash_init(void)
     APP_PMU->QSPI1_PAD_CFG.DS1_DS0 = (0x3f << 16) | 0x3f;
 }
 
-ROM_SYMBOL void pinmux_hal_flash_deinit(void)
+ROM_SYMBOL void XIP_BANNED_FUNC(pinmux_hal_flash_deinit,)
 {
     per_func_disable(QSPI1_CLK_PIN, PINMUX_FUNC2);
     per_func_disable(QSPI1_CSN_PIN, PINMUX_FUNC2);
@@ -1327,7 +1334,7 @@ ROM_SYMBOL void pinmux_hal_flash_deinit(void)
     per_func_disable(QSPI1_IO1_SO_PIN, PINMUX_FUNC2);
 }
 
-ROM_SYMBOL void pinmux_hal_flash_quad_init(void)
+ROM_SYMBOL void XIP_BANNED_FUNC(pinmux_hal_flash_quad_init,)
 {
     per_func_enable(QSPI1_CLK_PIN, PINMUX_FUNC2);
     per_func_enable(QSPI1_CSN_PIN, PINMUX_FUNC2);
@@ -1341,7 +1348,7 @@ ROM_SYMBOL void pinmux_hal_flash_quad_init(void)
     APP_PMU->QSPI1_PAD_CFG.DS1_DS0 = (0x3f << 16) | 0x3f;
 }
 
-ROM_SYMBOL void pinmux_hal_flash_quad_deinit(void)
+ROM_SYMBOL void XIP_BANNED_FUNC(pinmux_hal_flash_quad_deinit,)
 {
     per_func_disable(QSPI1_CLK_PIN, PINMUX_FUNC2);
     per_func_disable(QSPI1_CSN_PIN, PINMUX_FUNC2);
@@ -1351,6 +1358,61 @@ ROM_SYMBOL void pinmux_hal_flash_quad_deinit(void)
     per_func_disable(QSPI1_IO3_HOLD_PIN, PINMUX_FUNC2);
 }
 
+ROM_SYMBOL void XIP_BANNED_FUNC(pinmux_hal_flashx_quad_init,void *reg)
+{
+    if ((void *)LSQSPIV2 == reg) {
+        per_func_enable(QSPI1_CLK_PIN, PINMUX_FUNC2);
+        per_func_enable(QSPI1_CSN_PIN, PINMUX_FUNC2);
+        per_func_enable(QSPI1_IO0_SI_PIN, PINMUX_FUNC2);
+        per_func_enable(QSPI1_IO1_SO_PIN, PINMUX_FUNC2);
+        per_func_enable(QSPI1_IO2_WP_PIN, PINMUX_FUNC2);
+        per_func_enable(QSPI1_IO3_HOLD_PIN, PINMUX_FUNC2);
+        APP_PMU->QSPI1_PAD_CFG.PU1_PU0 |= 0x30;
+        APP_PMU->QSPI1_PAD_CFG.PD_PU2 &= ~(0x30<<16);
+        APP_PMU->QSPI1_PAD_CFG.IEN1_IEN0 = 0x0;
+        APP_PMU->QSPI1_PAD_CFG.DS1_DS0 = (0x3f << 16) | 0x3f;
+    } else if ((void *)LSQSPIV2_2 == reg) {
+        per_func_enable(QSPI2_CLK_PIN, PINMUX_FUNC4);
+        per_func_enable(QSPI2_CSN_PIN, PINMUX_FUNC4);
+        per_func_enable(QSPI2_IO0_SI_PIN, PINMUX_FUNC4);
+        per_func_enable(QSPI2_IO1_SO_PIN, PINMUX_FUNC4);
+        per_func_enable(QSPI2_IO2_WP_PIN, PINMUX_FUNC4);
+        per_func_enable(QSPI2_IO3_HOLD_PIN, PINMUX_FUNC4);
+        io_pull_write(QSPI2_IO2_WP_PIN, IO_PULL_UP);
+        io_pull_write(QSPI2_IO3_HOLD_PIN, IO_PULL_UP);
+        io_cfg_input(QSPI2_CLK_PIN);
+        io_cfg_input(QSPI2_CSN_PIN);
+        io_cfg_input(QSPI2_IO0_SI_PIN);
+        io_cfg_input(QSPI2_IO1_SO_PIN);
+        io_cfg_input(QSPI2_IO2_WP_PIN);
+        io_cfg_input(QSPI2_IO3_HOLD_PIN);
+        io_drive_capacity_write(QSPI2_CLK_PIN, 3);
+        io_drive_capacity_write(QSPI2_CSN_PIN, 3);
+        io_drive_capacity_write(QSPI2_IO0_SI_PIN, 3);
+        io_drive_capacity_write(QSPI2_IO1_SO_PIN, 3);
+        io_drive_capacity_write(QSPI2_IO2_WP_PIN, 3);
+        io_drive_capacity_write(QSPI2_IO3_HOLD_PIN, 3);
+    }
+}
+
+ROM_SYMBOL void XIP_BANNED_FUNC(pinmux_hal_flashx_quad_deinit,void *reg)
+{
+    if ((void *)LSQSPIV2 == reg) {
+        per_func_disable(QSPI1_CLK_PIN, PINMUX_FUNC2);
+        per_func_disable(QSPI1_CSN_PIN, PINMUX_FUNC2);
+        per_func_disable(QSPI1_IO0_SI_PIN, PINMUX_FUNC2);
+        per_func_disable(QSPI1_IO1_SO_PIN, PINMUX_FUNC2);
+        per_func_disable(QSPI1_IO2_WP_PIN, PINMUX_FUNC2);
+        per_func_disable(QSPI1_IO3_HOLD_PIN, PINMUX_FUNC2);
+    } else if ((void *)LSQSPIV2_2 == reg) {
+        per_func_disable(QSPI2_CLK_PIN, PINMUX_FUNC4);
+        per_func_disable(QSPI2_CSN_PIN, PINMUX_FUNC4);
+        per_func_disable(QSPI2_IO0_SI_PIN, PINMUX_FUNC4);
+        per_func_disable(QSPI2_IO1_SO_PIN, PINMUX_FUNC4);
+        per_func_disable(QSPI2_IO2_WP_PIN, PINMUX_FUNC4);
+        per_func_disable(QSPI2_IO3_HOLD_PIN, PINMUX_FUNC4);
+    }
+}
 // void pinmux_iic1_init(uint8_t scl,uint8_t sda)
 // {
 //     *(uint8_t *)&iic1_scl = scl;

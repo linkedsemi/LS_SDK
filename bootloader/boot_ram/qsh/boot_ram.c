@@ -14,11 +14,14 @@
 #include "ls_hal_cache.h"
 #include "cpu.h"
 #include "ls_dbg.h"
-
+#include "hal_flash_int.h"
+#include "field_manipulate.h"
+// #include "ls_msp_qspiv2.h"
 extern uint32_t __next_ram_size;
 struct boot_otp otp_cfg;
 
-__attribute__((aligned(4))) uint8_t temp_buf[TEMP_BUF_SIZE];
+#define FLASH_BASE_ADDRESS 0x8000000
+#define IMAGE_OFFSET       0x10000 //IMAGE_OFFSET = CONFIG_FLASH_BASE_ADDRESS - FLASH_BASE_ADDRESS - 0x100
 
 void boot_flash_read(uint32_t offset, uint8_t *data, uint32_t length)
 {
@@ -35,12 +38,12 @@ uint32_t boot_crc32(uint8_t *data, uint32_t length)
     return HAL_LSCRC_CRC_CALC(&CRC32_PARAM, data, length);
 }
 
-void boot_flash_start_xip(uint32_t offset)
+void boot_flash_start_xip(void)
 {
+    pinmux_hal_flash_quad_init();
+    hal_flashx_continuous_mode_start(&flash1);
     lsqspiv2_direct_quad_read_config(LSQSPIV2, false);
-#if 0
-    LSQSPIV2->BACKUP_OFFSET = offset >> 14;
-#endif
+    
     lscache_cache_enable(1);
 }
 
@@ -53,13 +56,12 @@ static bool boot_nonsecure(uint32_t *exe_addr, uint32_t offset)
     if (crc != header.header_crc)
         return false;
 
-    LOG_I("flash_image --exe_addr:0x%x", header.exe_addr);
-    if (SRAM1_ADDR > header.exe_addr) {
-        *exe_addr = header.exe_addr;
-        boot_flash_start_xip(offset);
+    if (header.exe_addr == 0x0) {
+        // *exe_addr = header.exe_addr;
+        *exe_addr = FLASH_BASE_ADDRESS + offset + header.offset; //0x100 : header size
+        // boot_flash_start_xip(offset);
     } else {
         if ((uint32_t)&__next_ram_size < header.length) {
-            LOG_I("__next_ram_size: 0x%x < image size: 0x%x", (uint32_t)&__next_ram_size, header.length);
             return false;
         }
         *exe_addr = header.exe_addr;
@@ -71,6 +73,7 @@ static bool boot_nonsecure(uint32_t *exe_addr, uint32_t offset)
 void goto_next(void *exe_addr)
 {
     LOG_I("GoTo Next Addr : 0x%x", exe_addr);
+    DELAY_US(1000);
     void (*goto_sbl)();
     goto_sbl = (void *)exe_addr;
     __set_MTVT((uint32_t)0);
@@ -85,18 +88,7 @@ static void set_runtime_cfg()
         log_hex_output_fn = log_hex_output;
     }
 
-    qspiv2_global_int_disable_fn = enter_critical;
-    qspiv2_global_int_restore_fn = exit_critical;
-
-    flash1.reg = (void *)LSQSPIV2;
-    flash1.dual_mode_only = false;
-    flash1.continuous_mode_enable = false;
-    flash1.writing = false;
-    flash1.suspend_count = 0;
-    flash1.continuous_mode_on = false;
-    flash1.addr4b = false;
-
-    pinmux_hal_flash_quad_init();
+//    pinmux_hal_flash_quad_init();
 }
 
 static void boot_flash_swint_init()
@@ -116,17 +108,55 @@ void platform_init()
     boot_otp_read(0x0, (uint8_t *)&otp_cfg, sizeof(otp_cfg));
     set_runtime_cfg();
 
-    boot_flash_swint_init();
-    uint8_t jedec_id[3] = {};
-    hal_flashx_read_id(&flash1, jedec_id);
-    if ((jedec_id[0] != 0) && (jedec_id[1] != 0) && (jedec_id[2] != 0)) {
-        if ((2 << (jedec_id[2] - 1)) > (16 << 20)) {
-            flash1.addr4b = true;
+    LSCACHE->CCR = FIELD_BUILD(LSCACHE_EN, 0);
+    dpll_qspi_clk_config_and_clk_switch();
+
+    LOG_INIT();
+
+    struct hal_flash_env *flash[] = {
+        &flash1,
+#if defined(LSQSPIV2_2_ENABLED)
+        &flash2,
+#endif
+    };
+
+    flash1.reg = (void *)LSQSPIV2;
+#if defined(LSQSPIV2_2_ENABLED)
+    flash2.reg = (void *)LSQSPIV2_2;
+#endif
+
+    for (int i = 0; i < sizeof(flash) / sizeof(flash[0]); i++) {
+        flash[i]->dual_mode_only = false;
+        flash[i]->continuous_mode_enable = false;
+        flash[i]->writing = false;
+        flash[i]->suspend_count = 0;
+        flash[i]->continuous_mode_on = false;
+        flash[i]->addr4b = false;
+
+        pinmux_hal_flashx_quad_init(flash[i]->reg);
+
+        hal_flashx_init(flash[i]);
+        clk_flashx_init(flash[i]->reg);
+
+        hal_flashx_software_reset(flash[i]);
+        DELAY_US(500);
+        hal_flashx_release_from_deep_power_down(flash[i]);
+        DELAY_US(100);
+
+        boot_flash_swint_init();
+        uint8_t jedec_id[3] = {};
+        uint32_t size;
+        hal_flashx_read_id(&flash1, jedec_id);
+        if ((jedec_id[0] != 0) && (jedec_id[1] != 0) && (jedec_id[2] != 0)) {
+            size = (2 << (jedec_id[2] - 1));
+            if (size > (16 << 20)) {
+                flash1.addr4b = true;
+            }
+        } else {
+            while(1);
         }
-    } else {
-        while(1);
     }
-    hal_flash_qe_status_read_and_set();
+    // hal_flash_qe_status_read_and_set();
     HAL_LSCRC_Init();
 }
 
@@ -134,10 +164,11 @@ int main()
 {
     platform_init();
 
-    LOG_I("Flash Boot...");
+    boot_flash_start_xip();
+    LOG_I("Xip started...");
 
     while (1) {
-        uint32_t offset = 64 * 1024;
+        uint32_t offset = IMAGE_OFFSET;
         uint32_t exe_addr;
         if (!boot_nonsecure(&exe_addr, offset)) {
             continue;

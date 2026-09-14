@@ -71,22 +71,35 @@ def plf_build(self,name,app_src,rtos,with_startup,ble,mesh,usb,objprefix):
         'rv32/qsh/ls_msp_i3c.c',
     ]))
     sdk_src += list(map(lambda x:os.path.join('$SDK_ROOT/hal_driver/',x),[
-        'src/otbn/text_array/ecc256_base_mult_text.c',
-        'src/otbn/text_array/ecc256_ecdsa_verify_text.c',
-        'src/otbn/text_array/ecc256_scalar_mult_text.c',
-        'src/otbn/text_array/ecc384_ecdsa_verify_text.c',
-        'src/otbn/text_array/sha256_text.c',
-        'src/otbn/text_array/sha512_text.c',
-        'src/otbn/text_array/sm3_text.c',
-        'src/otbn/text_array/sm2_text.c',
+        'src/otbn/text_array/otbn_p256_basemult.c',
+        'src/otbn/text_array/otbn_p256_verify.c',
+        'src/otbn/text_array/otbn_p256_scalarmult.c',
+        'src/otbn/text_array/otbn_p384_verify.c',
+        'src/otbn/text_array/otbn_ecc_unified.c',
+        'src/otbn/text_array/otbn_sha256.c',
+        'src/otbn/text_array/otbn_sha512.c',
+        'src/otbn/text_array/otbn_sm3.c',
+        'src/otbn/text_array/otbn_sm2_ops.c',
+        'src/otbn/text_array/otbn_p256_pointops.c',
+        'src/otbn/text_array/otbn_p384_pointops.c',
+        'src/otbn/text_array/otbn_p521_pointops.c',
+        'src/otbn/text_array/otbn_sm2_pointops.c',
+        'src/otbn/ls_hal_otbn_p256_pointops.c',
+        'src/otbn/ls_hal_otbn_p384_pointops.c',
+        'src/otbn/ls_hal_otbn_p521_pointops.c',
+        'src/otbn/ls_hal_otbn_sm2_pointops.c',
         'src/otbn/ls_hal_otbn_sm2.c',
         'src/otbn/ls_hal_otbn_sm3.c',
-        'src/otbn/ls_hal_otbn_hash.c',
+        'src/otbn/ls_hal_otbn_hash_generic.c',
         'src/otbn/ls_hal_otbn_sha256.c',
         'src/otbn/ls_hal_otbn_sha384.c',
         'src/otbn/ls_hal_otbn_sha512.c',
         'src/otbn/ls_hal_otbn_ecc256.c',
         'src/otbn/ls_hal_otbn_ecc384.c',
+        'src/otbn/ls_hal_otbn_crypto_p384.c',
+        'src/otbn/ls_hal_otbn_crypto_sm2.c',
+        'src/otbn/ls_hal_otbn_crypto_p256.c',
+        'src/otbn/ls_hal_otbn_ecc_param.c',
         'src/ls_hal_flash_swint.c',
         'src/ls_hal_sha.c',
         # 'src/ls_hal_sha_dma.c',
@@ -167,8 +180,8 @@ def plf_build(self,name,app_src,rtos,with_startup,ble,mesh,usb,objprefix):
     ]))
     inc_list = list(map(lambda x:os.path.join('$SDK_ROOT/',x),[
         'hal_driver/inc',
+        'hal_driver/inc/otbn',
         'hal_driver/api',
-        'hal_driver/api/otbn',
         'module/common',
         #'module/calendar',
         'module/crc',
@@ -185,6 +198,9 @@ def plf_build(self,name,app_src,rtos,with_startup,ble,mesh,usb,objprefix):
         'soc/rv32',
         'soc/rv32/qsh',
         'soc/rv32/qsh/include',
+        'soc/rv32/csi2',
+        'soc/rv32/csi2/include',
+        'soc/rv32/csi2/include/core',
     ]))
     
     if usb:
@@ -235,6 +251,9 @@ def plf_build(self,name,app_src,rtos,with_startup,ble,mesh,usb,objprefix):
     self.Append(CPPPATH = self.inc_dirs(inc_list))
     target = self.Program('build/$IC/'+name,self.variant_dir_source(sdk_src + start_src + app_src),OBJPREFIX = objprefix)
     self.Depends(target,[self['LINKSCRIPT']])
+    self.Append(CPPDEFINES = ['CONFIG_CPU_XUANTIE_E9XX'])
+    self.Append(CPPDEFINES = ['CONFIG_CPU_XUANTIE_E906FDP'])
+    self.Append(CPPDEFINES = ['CONFIG_INTC_CLIC'])
     return target
 
 env.AddMethod(plf_postaction)
