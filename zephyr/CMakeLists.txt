@@ -519,6 +519,10 @@ if(CONFIG_SOC_LSRAPTOR_E906)
     . 
     ../soc
     ../soc/rv32
+    ../soc/rv32/raptor/include
+    ../soc/rv32/csi2/
+    ../soc/rv32/csi2/include
+    ../soc/rv32/csi2/include/core
     ../hal_driver/inc
     ../hal_driver/api
     ../module/common
@@ -560,6 +564,7 @@ if(CONFIG_SOC_LSRAPTOR_E906)
   
   zephyr_compile_definitions(RAPTOR)
   zephyr_compile_definitions(GLOBAL_OUTPUT_LVL=0)
+  zephyr_compile_definitions(CONFIG_INTC_CLIC)
 
   # riscv64-unknown-elf-objdump.exe -d -r -x  zephyr.elf > production.asm
 endif()
