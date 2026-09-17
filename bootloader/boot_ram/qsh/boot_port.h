@@ -36,6 +36,10 @@
 #define SFT_CTRL_REG_NUM_LIFE_TOKEN     (0xC)
 
 #define STARTUP_PART_FLAG_MASK          (0xF)
+/* Same 4-bit retry counter as STARTUP_PART_FLAG, but at bit 16 of the same
+ * register (mask/position match the ROM's view, see the reference port
+ * secureboot-rom/rv32/qsh/boot_port.h). */
+#define BOOTRAM_STARTUP_PART_FLAG_MASK  (0xF0000)
 #define FLASH_XIP_MODE_RESET_BIT        (4)
 #define LIFE_CYCLE_UPDATE_REQ_BIT       (5)
 #define LIFE_CYCLE_STATUS_OFFSET        (8)
