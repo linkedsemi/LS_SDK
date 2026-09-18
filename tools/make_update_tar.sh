@@ -50,10 +50,10 @@ EOF
 # Build time of this package. It travels inside the archive on purpose: the
 # device extracts every member, and an image directory there is named after the
 # image's content hash, which says nothing about age. With this file
-#   cat /SD2/images/<id>/time
+#   cat /mnt/images/<id>/time
 # tells you which image is the new one and which is the older one -- no BMC code
 # has to know anything about it.
-date -u +"%Y-%m-%dT%H:%M:%SZ" > "${PKG}/time"
+date +"%Y-%m-%dT%H:%M:%SZ" > "${PKG}/time"
 
 TAR="${OUT_DIR}/obmc-image-${MACHINE}-${VERSION}.tar"
 TAR_GZ="${OUT_DIR}/obmc-image-${MACHINE}-${VERSION}.tar.gz"
