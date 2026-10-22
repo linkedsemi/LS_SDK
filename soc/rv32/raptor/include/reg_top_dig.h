@@ -34,6 +34,9 @@ typedef struct
     volatile uint32_t DPLL_CTL1; //0x54
     volatile uint32_t VPLL_CTL0; //0x58
     volatile uint32_t VPLL_CTL1; //0x5c
+    volatile uint32_t PMU_TEMP_SENSOR; //0x60
+    volatile uint32_t TOP_DIG_CFG_DUMMY_0; //0x64
+    volatile uint32_t TOP_DIG_CFG_DUMMY_1; //0x68
 } reg_top_dig_t;
 
 enum TOP_DIG_REG_WDT5_LRC_CLK_CLK_DEGLITCH_SW2_REG_FIELD
@@ -292,6 +295,24 @@ enum TOP_DIG_REG_VPLL_CTL1_FIELD
     TOP_DIG_VPLL_FBDIV_FRA_POS = 0,
     TOP_DIG_REF_CLK_SEL_MASK = (int)0xf000000,
     TOP_DIG_REF_CLK_SEL_POS = 24,
+};
+
+enum TOP_DIG_REG_PMU_TEMP_SENSOR_FIELD
+{
+    TOP_DIG_EN_TEMP_SENSOR_MASK = (int)0x1,
+    TOP_DIG_EN_TEMP_SENSOR_POS = 0,
+};
+
+enum TOP_DIG_REG_TOP_DIG_CFG_DUMMY_0_FIELD
+{
+    TOP_DIG_TOP_DIG_CFG_DUMMY_0_MASK = (int)0xffffffff,
+    TOP_DIG_TOP_DIG_CFG_DUMMY_0_POS = 0,
+};
+
+enum TOP_DIG_REG_TOP_DIG_CFG_DUMMY_1_FIELD
+{
+    TOP_DIG_TOP_DIG_CFG_DUMMY_1_MASK = (int)0xffffffff,
+    TOP_DIG_TOP_DIG_CFG_DUMMY_1_POS = 0,
 };
 
 #ifdef __cplusplus
