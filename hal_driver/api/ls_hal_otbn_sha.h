@@ -19,6 +19,7 @@ extern "C" {
 #define HMAC_I_PAD 0x36
 #define HMAC_O_PAD 0x5C
 
+#define SM3_BYTES_NUM               (0x20)
 #define SHA256_RESULT_SIZE          (0x20)
 #define SHA384_RESULT_SIZE          (0x30)
 #define SHA512_RESULT_SIZE          (0x40)
