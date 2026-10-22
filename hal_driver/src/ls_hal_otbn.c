@@ -2,7 +2,12 @@
 #include "ls_msp_otbn.h"
 #include "field_manipulate.h"
 #include "core_rv32.h"
+#ifdef QSH
 #include "reg_sysc_sec_cpu.h"
+#endif
+#ifdef RAPTOR
+#include "reg_cpu0_sys.h"
+#endif
 #include <stdio.h>
 #define OTBN_IMEM_OFFSET_PTR(offset) (uint32_t *)(OTBN_IMEM_ADDR+offset)
 #define OTBN_DMEM_OFFSET_PTR(offset) (uint32_t *)(OTBN_DMEM_ADDR+offset)
@@ -39,8 +44,18 @@ void HAL_OTBN_Reset(void)
     if (LSOTBN->INTR_STATE)
         LSOTBN->INTR_STATE = OTBN_INTR_STATE_DONE_MASK;
     LSOTBN->INTR_ENABLE = 0;
+#ifdef QSH
     SYSC_SEC_CPU->PD_CPU_SRST[1] = SYSC_SEC_CPU_SRST_CLR_OTBN_MASK;
     SYSC_SEC_CPU->PD_CPU_SRST[1] = SYSC_SEC_CPU_SRST_SET_OTBN_MASK;
+#endif
+#ifdef RAPTOR
+    CPU0_SYS_CFG->CPU0_SYS_CRG_CPU0_SYS_AHB_CLK_TOP_RST_N_REG0_CLR = 0x40000;
+    CPU0_SYS_CFG->CPU0_SYS_CRG_CPU0_SYS_AHB_CLK_TOP_RST_N_REG0 = 0x40000;
+    CPU0_SYS_CFG->CPU0_SYS_CRG_SYS0_APB_CLK_TOP_RST_N_REG0_CLR = 0x10;
+    CPU0_SYS_CFG->CPU0_SYS_CRG_SYS0_APB_CLK_TOP_RST_N_REG0 = 0x10;
+    CPU0_SYS_CFG->CPU0_SYS_CRG_SYS0_APB_CLK_TOP_RST_N_REG0_CLR = 0x10000;
+    CPU0_SYS_CFG->CPU0_SYS_CRG_SYS0_APB_CLK_TOP_RST_N_REG0 = 0x10000;
+#endif
 }
 
 void HAL_OTBN_DeInit(void)
