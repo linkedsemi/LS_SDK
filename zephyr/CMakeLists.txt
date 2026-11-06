@@ -425,7 +425,18 @@ if(CONFIG_SOC_LSQSH_BUILD_OUTPUT_HEADER_BIN)
 endif()
 
 if(CONFIG_SOC_LSQSH_BUILD_OUTPUT_BRAM_BIN)
-  add_custom_command(
+  if(CONFIG_SOC_LSQSH_DUAL_BOOT)
+    add_custom_command(
+    OUTPUT ${PROJECT_BINARY_DIR}/bram_header.bin
+    COMMAND ${PYTHON_EXECUTABLE} ${ZEPHYR_CURRENT_MODULE_DIR}/tools/qsh/header_merge_non_secure.py
+    -i ${ZEPHYR_CURRENT_MODULE_DIR}/soc/rv32/qsh/bin/bram_dualboot.bin
+    -o ${PROJECT_BINARY_DIR}/bram_header.bin
+    -a 0x10124000
+    DEPENDS ${ZEPHYR_CURRENT_MODULE_DIR}/soc/rv32/qsh/bin/bram_dualboot.bin
+    VERBATIM
+    )
+  else()
+    add_custom_command(
     OUTPUT ${PROJECT_BINARY_DIR}/bram_header.bin
     COMMAND ${PYTHON_EXECUTABLE} ${ZEPHYR_CURRENT_MODULE_DIR}/tools/qsh/header_merge_non_secure.py
     -i ${ZEPHYR_CURRENT_MODULE_DIR}/soc/rv32/qsh/bin/bram.bin
@@ -433,7 +444,9 @@ if(CONFIG_SOC_LSQSH_BUILD_OUTPUT_BRAM_BIN)
     -a 0x10124000
     DEPENDS ${ZEPHYR_CURRENT_MODULE_DIR}/soc/rv32/qsh/bin/bram.bin
     VERBATIM
-  )
+    )
+  endif()
+
   add_custom_command(
     OUTPUT ${PROJECT_BINARY_DIR}/${CONFIG_KERNEL_BIN_NAME}_flash_bram_xip_${CONFIG_BOARD_TARGET_MODIFIED_2}.bin
     COMMAND ${PYTHON_EXECUTABLE} ${ZEPHYR_CURRENT_MODULE_DIR}/tools/qsh/file_merge.py
