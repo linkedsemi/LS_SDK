@@ -153,6 +153,12 @@ void XIP_BANNED_FUNC(dpll_qspi_clk_config_and_clk_switch,)
     }
 }
 
+NOINLINE void XIP_BANNED_FUNC(clk_psram_init,)
+{
+    REG_FIELD_WR(SYSC_APP_AWO->PD_AWO_CLK_CTRL1, SYSC_APP_AWO_CLK_SEL_PSRAM, 0x10); /* dpll_600M */
+    REG_FIELD_WR(SYSC_APP_AWO->PD_AWO_CLK_CTRL1, SYSC_APP_AWO_CLK_SEL_PSRAM_FLT, 0x2); /* bypass */
+}
+
 NOINLINE void XIP_BANNED_FUNC(clk_flash_init,)
 {
     dpll_qspi_clk_config_and_clk_switch();

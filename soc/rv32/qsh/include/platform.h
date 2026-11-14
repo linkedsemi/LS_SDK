@@ -74,6 +74,8 @@ void flash_swint_init();
 
 void clk_flash_init();
 
+void clk_psram_init();
+
 void clk_flashx_init(void *reg);
 
 void cpu_600M_ahb_300M_qspi_200M_init(void);
