@@ -1,0 +1,79 @@
+import os
+from SCons.Errors import UserError
+env = Environment(ENV = os.environ)
+env['SDK_ROOT'] = Dir('../../../../')
+env.SConscript(env['SDK_ROOT'].File('soc/SConscript'),exports=['env'])
+
+compress = str(ARGUMENTS.get('compress', '')).lower()
+if ('zstd' in ARGUMENTS) or os.environ.get('CONFIG_ZSTD_W19'):
+    raise UserError('flash_prog: legacy zstd=1 / CONFIG_ZSTD_W19 selectors '
+                    'were removed - use compress=zstd')
+if compress not in ('', 'gzip', 'zstd'):
+    raise UserError('flash_prog: unknown compress=%s - use gzip, zstd or '
+                    'omit it for the raw-only build' % compress)
+if compress == 'zstd':
+    enable_gzip = False
+    enable_zstd = True
+elif compress == 'gzip':
+    enable_gzip = True
+    enable_zstd = False
+else:
+    # no / unknown compress= value: raw-only default
+    enable_gzip = False
+    enable_zstd = False
+raw_only = not (enable_gzip or enable_zstd)
+if raw_only:
+    env.Append(CPPDEFINES = ['CONFIG_RAW_ONLY'])
+
+src = [
+    'driver.c',
+    'FlashDev.c',
+    '../../../../hal_driver/src/ls_hal_ssi.c',
+    '../../../../soc/rv32/qsh/ls_msp_ssi.c',
+    'main.c',
+]
+
+if not (env['IC'] == 'qsh' and raw_only):
+    src.insert(2, 'psram.c')
+inc = [
+    '.'
+]
+
+if enable_gzip:
+    env.Append(CPPDEFINES = ['CONFIG_GZIP',
+                             'MINIZ_NO_DEFLATE_APIS',
+                             'MINIZ_NO_ARCHIVE_APIS', 'MINIZ_NO_STDIO',
+                             'MINIZ_NO_TIME', 'MINIZ_NO_MALLOC'])
+    src += ['../../../../module/miniz/miniz.c',
+            '../../../../module/miniz/miniz_tinfl.c',
+            'gzip_decomp.c']
+    inc += ['../../../../module/miniz']
+if enable_zstd:
+    env.Append(CPPDEFINES = ['CONFIG_ZSTD_W19',
+                             'ZSTD_DECODER_INTERNAL_BUFFER=16384',
+                             'ZSTD_DISABLE_ASM'])
+    src += ['../../../../module/zstd/lib/common/xxhash.c',
+            '../../../../module/zstd/lib/common/fse_decompress.c',
+            '../../../../module/zstd/lib/common/entropy_common.c',
+            '../../../../module/zstd/lib/common/error_private.c',
+            '../../../../module/zstd/lib/common/zstd_common.c',
+            '../../../../module/zstd/lib/decompress/zstd_decompress.c',
+            '../../../../module/zstd/lib/decompress/zstd_decompress_block.c',
+            '../../../../module/zstd/lib/decompress/huf_decompress.c',
+            '../../../../module/zstd/lib/decompress/zstd_ddict.c',
+            'zstd_decomp.c']
+    inc += ['../../../../module/zstd/lib']
+if env['IC'] == 'qsh':
+    env['LINKSCRIPT'] = File('flash_prog_link_qsh_raw.txt' if raw_only
+                             else 'flash_prog_link_qsh_psram.txt')
+else:
+    env['LINKSCRIPT'] = File('flash_prog_link.txt')
+env.Append(CPPDEFINES = ['GLOBAL_OUTPUT_LVL=3', 'FLASH_PROG_ALGO=2'])
+target = env.image_build('flash_prog',src,inc)
+env.AddPostAction(target,Action('$OBJDUMP -d -z -x $TARGET > ${TARGET.base}.asm'))
+if compress == 'zstd':
+    env.AddPostAction(target,Copy('${SDK_ROOT}/tools/prog/t-head/${IC}_flash_algo_zstd.elf','$TARGET'))
+elif compress == 'gzip':
+    env.AddPostAction(target,Copy('${SDK_ROOT}/tools/prog/t-head/${IC}_flash_algo_gzip.elf','$TARGET'))
+else:
+    env.AddPostAction(target,Copy('${SDK_ROOT}/tools/prog/t-head/${IC}_flash_algo.elf','$TARGET'))
