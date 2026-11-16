@@ -13,24 +13,24 @@
 #include "evt_ctrl.h"
 #define ADV_SETS_NUM 1
 #define LL_CONNECTION_MAX 1
-#define SCAN_RX_BUF_NUM (5)
+#define SCAN_RX_BUF_NUM (20)
 #define SECOND_SCAN_BUF_NUM (0)
-#define HCI_ACL_DATA_RX_BUFFER_NUM (2*LL_CONNECTION_MAX)  //tx_data_buf_num
-#define HCI_ACL_DATA_TX_BUFFER_NUM (2*LL_CONNECTION_MAX)
+#define LL_CONN_TX_BUFFER_NUM (2*LL_CONNECTION_MAX)  //tx_data_buf_num
+#define LL_CONN_RX_BUFFER_NUM 10//(2*LL_CONNECTION_MAX)
 #define LL_SYNC_ENV_NUM 0
 #define SYNC_RX_BUF_NUM 0
-#define HCI_TX_ELEMENT_MAX_NUM 5
+#define HCI_TX_ELEMENT_MAX_NUM 20
 #define AES_128_CALC_ENV_BUF_SIZE 2
-#define LL_SCHED_BUF_NUM (10)
+#define LL_SCHED_BUF_NUM (20)
 #define SWINT_POST_BUF_NUM (10)
 #define WHITE_LIST_SIZE 1
 #define PER_ADV_LIST_SIZE 1
 #define ADV_REPORT_CACHE_SIZE 2
-#define SW_TIMER_BUF_NUM 5
+#define SW_TIMER_BUF_NUM 10
 
-#define TX_RAMPUP_TIME (0x52)
-#define TX_RAMPDOWN_TIME (20)
-#define RX_RAMPUP_TIME (0x52)
+#define TX_RAMPUP_TIME (110)
+#define TX_RAMPDOWN_TIME (1)
+#define RX_RAMPUP_TIME (110)
 #define RX_PATH_DELAY_1M_PHY (28)
 #define RX_PATH_DELAY_2M_PHY (15)
 #define TX_PATH_DELAY_1M_PHY (2)
@@ -56,11 +56,11 @@ extern linked_buffer_t *sync_rx_buf_ptr;
 
 //ll_conn
 DEF_LINKED_BUF(ll_conn_buf,struct ll_conn_env,LL_CONNECTION_MAX);
-DEF_LINKED_BUF(ll_conn_rx_buf, struct hci_acl_air_rx_data, HCI_ACL_DATA_TX_BUFFER_NUM);
-DEF_LINKED_BUF(hci_acl_data_rx_buf, struct hci_acl_air_tx_data, HCI_ACL_DATA_RX_BUFFER_NUM);
+DEF_LINKED_BUF(ll_conn_rx_buf, struct hci_acl_air_rx_data, LL_CONN_RX_BUFFER_NUM);
+DEF_LINKED_BUF(ll_conn_tx_buf, struct hci_acl_air_tx_data, LL_CONN_TX_BUFFER_NUM);
 extern linked_buffer_t *ll_conn_buf_ptr;
 extern linked_buffer_t *ll_conn_rx_buf_ptr;
-extern linked_buffer_t *hci_acl_data_rx_buf_ptr;
+extern linked_buffer_t *ll_conn_tx_buf_ptr;
 
 //ll_hci
 DEF_LINKED_BUF(hci_tx_element_buf, struct hci_tx_element, HCI_TX_ELEMENT_MAX_NUM);
@@ -94,6 +94,21 @@ extern linked_buffer_t *sw_timer_buf_ptr;
 
 extern void (*hci_reset_reset_buf_fn)(void);
 
+#ifdef LE501X
+#define TX_DESC_NUM (20)
+#define RX_DESC_NUM (LL_CONN_RX_BUFFER_NUM - 1)
+struct rx_desc rx_desc_buf[RX_DESC_NUM];
+struct tx_desc tx_desc_buf[LL_CONNECTION_MAX][TX_DESC_NUM];
+static void tx_rx_desc_buf_init()
+{
+    rx_desc_buf_ptr = rx_desc_buf;
+    tx_desc_buf_ptr = tx_desc_buf;
+    tx_desc_buf_num = TX_DESC_NUM;
+    rx_desc_buf_num = RX_DESC_NUM;
+}
+#else
+static void tx_rx_desc_buf_init(){}
+#endif
 static void adv_report_cache_init(void)
 {
     adv_rx_cache_ptr = &adv_rx_cache;
@@ -104,14 +119,14 @@ static void adv_report_cache_reset(void)
     INIT_SW_CACHE(adv_rx_cache);
 }
 
-static void hci_acl_data_rx_buf_init()
+static void ll_conn_tx_buf_init()
 {
-    hci_acl_data_rx_buf_ptr = &hci_acl_data_rx_buf;
+    ll_conn_tx_buf_ptr = &ll_conn_tx_buf;
 }
 
-static void hci_acl_data_rx_buf_reset()
+static void ll_conn_tx_buf_reset()
 {
-    INIT_LINKED_BUF(hci_acl_data_rx_buf);
+    INIT_LINKED_BUF(ll_conn_tx_buf);
 }
 
 static void rx_buf_list_init()
@@ -232,7 +247,7 @@ static void sw_timer_buf_reset()
 void hci_reset_reset_buf()
 {
     adv_report_cache_reset();
-    hci_acl_data_rx_buf_reset();
+    ll_conn_tx_buf_reset();
     rx_buf_list_reset();
     //tx_desc_list_reset();
     ll_conn_buf_reset();
@@ -262,10 +277,10 @@ void ll_buf_init()
     per_adv_list_size = PER_ADV_LIST_SIZE;
     white_list_size = WHITE_LIST_SIZE;
     conn_data_max_len = CONN_DATA_MAX_LEN;
-    tx_data_buf_num = HCI_ACL_DATA_RX_BUFFER_NUM;
+    tx_data_buf_num = LL_CONN_TX_BUFFER_NUM;
     ll_default_tx_pwr = 0x7;
     adv_report_cache_init();
-    hci_acl_data_rx_buf_init();
+    ll_conn_tx_buf_init();
     rx_buf_list_init();
     ll_conn_buf_init();
     ll_ext_scan_buf_init();
@@ -276,6 +291,7 @@ void ll_buf_init()
     sw_timer_buf_init();
     swint2_fifo_init();
     aes_128_calc_env_buf_init();
+    tx_rx_desc_buf_init();
 
     ll_sched_init();
     ll_sched_reset();

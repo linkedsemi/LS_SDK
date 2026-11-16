@@ -55,7 +55,7 @@ __attribute__((weak)) void builtin_timer_env_register(linked_buffer_t *env){}
 
 static void bb_mem_clr(void)
 {
-    //memset((void *)BASEBAND_MEMORY_ADDR,0,16384);
+    memset((void *)BASEBAND_MEMORY_ADDR,0,16384);
 }
 
 static void irq_priority()
@@ -556,6 +556,35 @@ void sys_init_ll()
     irq_init();
     modem_rf_init();
     systick_start();
+}
+
+void ls_controller_var_ptr_init(void);
+
+void sys_init_ls_controller(void)
+{
+    analog_init();
+    bb_mem_clr();
+    ls_controller_var_ptr_init();
+
+    flash1.reg = LSQSPI;
+    flash1.dual_mode_only = false;
+    flash1.writing = false;
+    flash1.continuous_mode_enable = true;
+    flash1.continuous_mode_on = true;
+    flash1.suspend_count = 0;
+    flash1.addr4b = false;
+    /* code runs from XIP: allow BLE ISR to suspend flash prog/erase */
+    flash1.xip = true;
+    flash_swint_init();
+
+    io_init();
+    LOG_INIT();
+    HAL_PIS_Init();
+    calc_acc_init();
+    cpu_sleep_recover_init();
+    mac_init();
+    irq_init();
+    modem_rf_init();
 }
 
 void platform_reset(uint32_t error)
