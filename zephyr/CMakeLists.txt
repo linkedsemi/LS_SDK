@@ -75,13 +75,16 @@ if(CONFIG_SOC_LS1010)
     ../soc
     ../soc/rv32
     ../soc/rv32/leo
+    ../soc/rv32/csi2
+    ../soc/rv32/csi2/include
+    ../soc/rv32/csi2/include/core
     ../hal_driver/inc
     ../hal_driver/api
     ../module/common
     # ../module/crc
     ../module/debug
     ../module/debug/RTT
-    # ../module/static_buffer
+    ../module/static_buffer
     # ../module/tinyfs
     # ../module/tinycrypt/lib/include
   )
@@ -110,7 +113,6 @@ if(CONFIG_SOC_LS1010)
     ../module/common/circular_doubly_linked_list.c
     ../module/common/linked_async_framework.c
     ../module/common/async_call.c
-    ../module/common/sw_timer.c
     ../module/crc/crc16.c
     # ../module/debug/log.c
     ../module/debug/ls_dbg.c
@@ -140,8 +142,6 @@ if(CONFIG_SOC_LS1010)
     ../hal_driver/src/ls_hal_dac_dma.c
     ../hal_driver/src/ls_hal_uart_dma.c
     ../hal_driver/src/ls_hal_ssi.c
-    ../hal_driver/src/ls_hal_spi_i2s.c
-    ../hal_driver/src/ls_hal_spi_i2s_dma.c
     ../hal_driver/src/ls_hal_spis.c
     ../hal_driver/src/ls_hal_spis_dma.c
     ../hal_driver/src/ls_hal_timer.c
@@ -166,7 +166,7 @@ if(CONFIG_SOC_LS1010)
     # ../soc/rv32/int_call_asm.S
     ../soc/rv32/leo/cpu.c
     ../soc/rv32/leo/sleep_asm.S
-    ../soc/rv32/leo/exception_entry.S
+    # ../soc/rv32/leo/exception_entry.S
     ../soc/rv32/leo/delay_asm.S
     ../soc/rv32/leo/ls_msp_qspiv2.c
     ../soc/rv32/leo/ls_msp_uart.c
@@ -190,7 +190,6 @@ if(CONFIG_SOC_LS1010)
     ../soc/rv32/leo/sys_stat.c
     ../soc/rv32/leo/platform.c
     ../soc/rv32/leo/efuse.c
-    ../soc/rv32/leo/sleep.c
     ../soc/rv32/leo/ls_msp_ssi.c
     ../soc/rv32/leo/ls_msp_timer.c
     ../soc/rv32/leo/ls_msp_i2c.c
@@ -250,6 +249,10 @@ if(CONFIG_SOC_LS1010)
   zephyr_library_sources(
     ${CMAKE_CURRENT_BINARY_DIR}/__info_array.c
   )
+
+  zephyr_compile_definitions(CONFIG_CPU_XUANTIE_E9XX)
+  zephyr_compile_definitions(CONFIG_CPU_XUANTIE_E906FDP)
+  zephyr_compile_definitions(CONFIG_INTC_CLIC)
 
   # riscv64-unknown-elf-objdump.exe -d -r -x  zephyr.elf > production.asm
 endif()
@@ -425,7 +428,18 @@ if(CONFIG_SOC_LSQSH_BUILD_OUTPUT_HEADER_BIN)
 endif()
 
 if(CONFIG_SOC_LSQSH_BUILD_OUTPUT_BRAM_BIN)
-  add_custom_command(
+  if(CONFIG_SOC_LSQSH_DUAL_BOOT)
+    add_custom_command(
+    OUTPUT ${PROJECT_BINARY_DIR}/bram_header.bin
+    COMMAND ${PYTHON_EXECUTABLE} ${ZEPHYR_CURRENT_MODULE_DIR}/tools/qsh/header_merge_non_secure.py
+    -i ${ZEPHYR_CURRENT_MODULE_DIR}/soc/rv32/qsh/bin/bram_dualboot.bin
+    -o ${PROJECT_BINARY_DIR}/bram_header.bin
+    -a 0x10124000
+    DEPENDS ${ZEPHYR_CURRENT_MODULE_DIR}/soc/rv32/qsh/bin/bram_dualboot.bin
+    VERBATIM
+    )
+  else()
+    add_custom_command(
     OUTPUT ${PROJECT_BINARY_DIR}/bram_header.bin
     COMMAND ${PYTHON_EXECUTABLE} ${ZEPHYR_CURRENT_MODULE_DIR}/tools/qsh/header_merge_non_secure.py
     -i ${ZEPHYR_CURRENT_MODULE_DIR}/soc/rv32/qsh/bin/bram.bin
@@ -433,7 +447,9 @@ if(CONFIG_SOC_LSQSH_BUILD_OUTPUT_BRAM_BIN)
     -a 0x10124000
     DEPENDS ${ZEPHYR_CURRENT_MODULE_DIR}/soc/rv32/qsh/bin/bram.bin
     VERBATIM
-  )
+    )
+  endif()
+
   add_custom_command(
     OUTPUT ${PROJECT_BINARY_DIR}/${CONFIG_KERNEL_BIN_NAME}_flash_bram_xip_${CONFIG_BOARD_TARGET_MODIFIED_2}.bin
     COMMAND ${PYTHON_EXECUTABLE} ${ZEPHYR_CURRENT_MODULE_DIR}/tools/qsh/file_merge.py
