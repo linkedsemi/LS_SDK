@@ -32,7 +32,7 @@ int main()
 
     uint32_t offset = 0x0;
     flash.reg = LSSSIV2;
-    flash.slave_select = slave1;
+    flash.slave_select = SLAVE1;
     HAL_SSIV2_Init(flash.reg, div_para, 0);
 
     hal_flashx_software_reset_v2(flash.reg, flash.slave_select);
