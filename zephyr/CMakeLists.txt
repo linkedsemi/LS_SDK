@@ -579,6 +579,12 @@ if(CONFIG_SOC_LSRAPTOR_E906)
     # 均为 0 命中），打开 CONFIG_MBOX_LINKEDSEMI 会在链接期报
     # undefined reference to `sw_fifo_full`。
     ../module/static_buffer/fifo.c
+    ../hal_driver/src/ls_hal_ssiv2.c
+    ../soc/rv32/raptor/ls_msp_ssiv2.c
+    ../soc/rv32/raptor/ls_soc_gpio.c
+    ../soc/rv32/raptor/cpu.c
+    ../hal_driver/src/ls_hal_iwdgv2.c
+    ../soc/rv32/raptor/ls_msp_iwdg.c
   )
 
   # zephyr_link_libraries(
