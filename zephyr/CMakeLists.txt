@@ -545,7 +545,10 @@ if(CONFIG_SOC_LSRAPTOR_E906)
     # ../module/crc
     ../module/debug
     ../module/debug/RTT
-    # ../module/static_buffer
+    # 必须放在【公共】include 路径：MBOX 驱动（drivers/mbox/mbox_linkedsemi.c）
+    # 属于另一个库，看不到下面 zephyr_library_include_directories 里的同名路径
+    # （那个是本库私有的），只有这里才出圈。
+    ../module/static_buffer
     # ../module/tinyfs
     # ../module/tinycrypt/lib/include
   )
@@ -569,15 +572,19 @@ if(CONFIG_SOC_LSRAPTOR_E906)
         #'module/ble/prf
   )
 
-  # zephyr_library_sources(
-
-  #   # ../soc/rv32/int_call_asm.S
-  # )
+  zephyr_library_sources(
+    # MBOX 驱动依赖 sw_fifo_full() / sw_fifo_empty()，二者只定义在
+    # module/static_buffer/fifo.c。此前该文件从未参与 raptor 构建
+    # （实测：bringup_tick 与 bringup_uart12 的 compile_commands.json 里
+    # 均为 0 命中），打开 CONFIG_MBOX_LINKEDSEMI 会在链接期报
+    # undefined reference to `sw_fifo_full`。
+    ../module/static_buffer/fifo.c
+  )
 
   # zephyr_link_libraries(
 
   # )
-  
+
   zephyr_compile_definitions(RAPTOR)
   zephyr_compile_definitions(GLOBAL_OUTPUT_LVL=0)
   zephyr_compile_definitions(CONFIG_INTC_CLIC)
