@@ -12,10 +12,14 @@
 #define MSG_BUF_SIZE 1900
 #define NON_RET_BUF_SIZE (12)
 #else
+#ifdef LS_LL
 #define DB_BUF_SIZE 4096
 #define MSG_BUF_SIZE 1024
+#else
+#define DB_BUF_SIZE 8192
+#define MSG_BUF_SIZE 8192
+#endif
 #define NON_RET_BUF_SIZE (380*2)
-
 #endif
 
 extern int (*rand_fn) (void);
@@ -141,9 +145,11 @@ __attribute((weak)) void prf_fn_init(void){}
 __attribute((weak)) void ble_storage_max_num_init(uint8_t num){}
 
 __attribute((weak)) void ll_buf_init(){}
+#ifdef LS_LL
 #include "ll_external.h"
 #include "ls_soc_gpio.h"
 extern void (*ll_invoke_fn)(void (*func)(void *),void *param);
+#endif
 
 void stack_var_ptr_init()
 {
@@ -177,9 +183,11 @@ void stack_var_ptr_init()
     prf_fn_init();
     ble_storage_max_num_init(SDK_BLE_STORAGE_PEER_MAX);
 
+#ifdef LS_LL
     ll_buf_init();
     io_set_pin_fn = io_set_pin;
     io_clr_pin_fn = io_clr_pin;
+#endif
 }
 
 static bool dummy()
@@ -199,16 +207,23 @@ __attribute__((weak)) bool uart_eif_flow_off(void){return false;}
 
 __attribute((weak)) void app_init(void){}
 
+#ifdef LS_LL
 void controller_read(uint8_t *buf,uint16_t length,void (*cb)());
 void controller_write(uint8_t *buf,uint16_t length,void (*cb)());
 extern void (*hci_read)(uint8_t *buf,uint16_t length,void (*cb)());
 extern void (*hci_write)(uint8_t *buf,uint16_t length,void (*cb)());
+#endif
 void main_task_app_init()
 {
+#ifdef LS_LL
     main_task = 0;
-    app_init_fn = app_init;
     hci_read = controller_read;
     hci_write = controller_write;
+#else
+    main_task = 3;
+#endif
+
+    app_init_fn = app_init;
     eif_read = (void (*)(uint8_t *, uint32_t, void (*)(void *, uint8_t), void *))dummy;
     eif_write = (void (*)(uint8_t *, uint32_t, void (*)(void *, uint8_t), void *))dummy;
     eif_flow_on = (void (*)(void))dummy;
@@ -284,6 +299,7 @@ void ll_stack_var_ptr_init()
     ll_stack_buffer_init(ENV_BUF_SIZE,MSG_BUF_SIZE,NON_RET_BUF_SIZE);
 }
 
+#ifdef LS_LL
 void ls_controller_var_ptr_init(void)
 {
     stack_assert_asm_fn = stack_assert_asm;
@@ -296,3 +312,4 @@ void ls_controller_var_ptr_init(void)
     io_set_pin_fn = io_set_pin;
     io_clr_pin_fn = io_clr_pin;
 }
+#endif

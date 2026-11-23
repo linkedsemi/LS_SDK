@@ -1,0 +1,8 @@
+MEMORY
+{
+  RAM (rwx) : ORIGIN = 0x0000, LENGTH = 0xc000
+  EM(rw) : ORIGIN = 0x50004000, LENGTH = 0x4000
+  FLASH (rx) : ORIGIN = 0x18034000, LENGTH = 0x80000
+}
+
+INCLUDE ls_common.ld

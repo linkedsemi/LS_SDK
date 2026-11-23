@@ -8,4 +8,6 @@ src = [
 inc = [
     '.'
 ]
+# 1 = new link layer (libls.o + ls_stack.hex); 0 = old stack (libfw.o + fw.hex)
+env['LS_LL'] = 1
 env.app_build('ble_dis',src,inc)

@@ -393,6 +393,7 @@ void get_flash_process(void)
 static void module_init()
 {
     io_init();
+    log_en = true;
     LOG_INIT();
     LOG_I("sys init");
     INIT_BUILTIN_TIMER_ENV();
