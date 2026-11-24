@@ -1,8 +1,8 @@
 import os
 import sys
 Import('env')
-env['ABI'] = 'ilp32f'
-env['ARCH'] = 'rv32imafc_zifencei_xtheade'
+env['ABI'] = 'ilp32d'
+env['ARCH'] = 'rv32imafdc_zifencei_xtheade'
 if not 'DEFAULT_OPT_LVL' in env:
     env['DEFAULT_OPT_LVL'] = '-Os'
 
@@ -47,7 +47,7 @@ def plf_build(self,name,app_src,rtos,with_startup,ble,mesh,usb,objprefix):
         'src/otbn/text_array/otbn_sm2_ops.c',
         'src/otbn/text_array/otbn_ecc_unified.c',
         'src/otbn/ls_hal_otbn_sm2.c',
-        'src/otbn/ls_hal_otbn_sm3.c',
+        # 'src/otbn/ls_hal_otbn_sm3.c',
         'src/otbn/ls_hal_otbn_hash_generic.c',
         'src/otbn/ls_hal_otbn_sha256.c',
         'src/otbn/ls_hal_otbn_sha384.c',
