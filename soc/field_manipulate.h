@@ -43,6 +43,18 @@ extern "C" {
 #define FIELD_BUILD(field,val) \
     ((unsigned int)(val)<<(field##_POS)&(unsigned int)(field##_MASK))
 
+#if !defined(BIT)
+    #if defined(_ASMLANGUAGE)
+        #define BIT(n)  (1 << (n))
+    #else
+        /**
+        * @brief Unsigned integer with bit position @p n set (signed in
+        * assembly language).
+        */
+        #define BIT(n)  (1UL << (n))
+    #endif
+#endif
+
 #ifdef __cplusplus
 }
 #endif
