@@ -22,7 +22,11 @@
 #define ERROR_CODE_OK 0
 
 
-#define SSI_FLASH_QUAD_READ_OPCODE  0xec /* 1-4-4, 4-byte address */
+#define SSI_FLASH_ADDR_INSTR_TRANS_FORMAT 0
+#define SSI_FLASH_WAIT_CYCLES       8
+#define SSI_FLASH_INST_LEN          2
+#define SSI_FLASH_ADDR_LEN          8
+#define SSI_FLASH_QUAD_READ_OPCODE  0x6c /* 1-1-4, 4-byte address */
 #define SSI_FLASH_BAUDR_SCKDV       4u    /* sclk = ssi_clk / (2 * SCKDV) */
 #define SSI_FLASH_AWLEN             7u    /* 8 AXI beats per burst */
 #define SSI_FLASH_RX_RAMPLE_DELAY   0u
@@ -87,10 +91,8 @@ void ssi_flash_quad_read_init(reg_axi_ssi_t *reg)
       | FIELD_BUILD(DMACR_ATW, 2 /* 4-byte AXI transfer width */);
 
     reg->ddress_block.SPI_CTRLR0 = FIELD_BUILD(SPI_CTRLR0_CLK_STRETCH_EN, 1)
-      | FIELD_BUILD(SPI_CTRLR0_XIP_MBL, 2) | FIELD_BUILD(SPI_CTRLR0_WAIT_CYCLES, 4) | FIELD_BUILD(SPI_CTRLR0_INST_L, 2)
-      | FIELD_BUILD(SPI_CTRLR0_XIP_MD_BIT_EN, 1) | FIELD_BUILD(SPI_CTRLR0_ADDR_L, 8) | FIELD_BUILD(SPI_CTRLR0_TRANS_TYPE, 1);
-
-    reg->ddress_block.XIP_MODE_BITS = 0;
+      | FIELD_BUILD(SPI_CTRLR0_WAIT_CYCLES, SSI_FLASH_WAIT_CYCLES) | FIELD_BUILD(SPI_CTRLR0_INST_L, SSI_FLASH_INST_LEN)
+      | FIELD_BUILD(SPI_CTRLR0_ADDR_L, SSI_FLASH_ADDR_LEN) | FIELD_BUILD(SPI_CTRLR0_TRANS_TYPE, SSI_FLASH_ADDR_INSTR_TRANS_FORMAT);
 
     reg->ddress_block.RX_SAMPLE_DELAY = SSI_FLASH_RX_RAMPLE_DELAY;
 
