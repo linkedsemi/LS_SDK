@@ -305,6 +305,7 @@ void ls_controller_var_ptr_init(void)
     stack_assert_asm_fn = stack_assert_asm;
     ecc_p256_calc_fn = ecc_calc_start;
     rand_fn = rand;
+    idiv_acc_fn = idiv_acc;
     enter_critical_fn = enter_critical;
     exit_critical_fn = exit_critical;
 
