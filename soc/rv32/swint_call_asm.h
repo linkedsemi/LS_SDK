@@ -11,7 +11,7 @@ extern "C" {
 
 #define SWINT_FUNC_CALL_INLINE_ASM(func,irq_num)\
         do{\
-            __asm ("la a4,"#func"\n" : : : );\
+            __asm__ __volatile__ ("la a4,"#func"\n" : : "i"(func) : "a4");\
             uint32_t mask = 1;\
             uint32_t pending_addr = 0xe0801000 + (irq_num)*4;\
             __asm ("sb %0,0(%1)\n"\
