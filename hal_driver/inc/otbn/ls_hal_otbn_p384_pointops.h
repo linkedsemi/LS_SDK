@@ -29,7 +29,8 @@
 #define ECC_P384_FIELD_BYTES  (48)
 #define ECC_P384_IMEM_SIZE    (g_ecc_p384_imem_size)
 #define ECC_P384_DMEM_SIZE    (g_ecc_p384_dmem_size)
-#define ECC_P384_DMEM_TOTAL   (1696)
+/* Whole firmware footprint (.data + .bss); DMEM must be zeroed up to here. */
+#define ECC_P384_DMEM_TOTAL   (1888)
 
 /* External firmware data */
 extern const uint8_t g_ecc_p384_imem[];

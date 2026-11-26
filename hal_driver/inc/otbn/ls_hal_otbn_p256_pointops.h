@@ -27,7 +27,8 @@
 #define ECC_P256_FIELD_BYTES  (32)
 #define ECC_P256_IMEM_SIZE    (g_ecc_p256_imem_size)
 #define ECC_P256_DMEM_SIZE    (g_ecc_p256_dmem_size)
-#define ECC_P256_DMEM_TOTAL   (1120)
+/* Whole firmware footprint (.data + .bss); DMEM must be zeroed up to here. */
+#define ECC_P256_DMEM_TOTAL   (1472)
 
 /* External firmware data */
 extern const uint8_t g_ecc_p256_imem[];
@@ -42,6 +43,16 @@ HAL_StatusTypeDef HAL_OTBN_P256_ScalarMult_Polling(const uint8_t *scalar_d,
                                                      uint8_t *rx, uint8_t *ry);
 HAL_StatusTypeDef HAL_OTBN_P256_BaseMult_Polling(const uint8_t *scalar_d,
                                                    uint8_t *rx, uint8_t *ry);
+/*
+ * Both points must be valid affine curve points.  There is no affine encoding
+ * for infinity: (0,0) is not treated as the additive identity.  Measured on
+ * hardware (P-256 pointops firmware, 2026-11-19):
+ *   - P == Q        -> correct 2P
+ *   - P == -Q       -> (0,0) with HAL_OK
+ *   - (0,0)+(0,0)   -> (0,0) with HAL_OK
+ *   - (0,0)+P / P+(0,0) -> an unrelated fixed point, still HAL_OK
+ * Callers that can encounter infinity must detect it and must not pass (0,0).
+ */
 HAL_StatusTypeDef HAL_OTBN_P256_PointAdd_Polling(const uint8_t *px, const uint8_t *py,
                                                    const uint8_t *qx, const uint8_t *qy,
                                                    uint8_t *rx, uint8_t *ry);
