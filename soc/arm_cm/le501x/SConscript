@@ -22,6 +22,9 @@ def plf_postaction(self,target):
 
 
 def plf_build(self,name,app_src,rtos,with_startup,ble,mesh,usb,objprefix):
+    use_ls_ll = self.get('LS_LL', 0)
+    if use_ls_ll:
+        self.Append(CPPDEFINES = ['LS_LL=1'])
     start_src = []
     if with_startup:
         start_src = ['$SDK_ROOT/soc/arm_cm/le501x/compiler/$COMPILER/startup.S']
@@ -113,6 +116,8 @@ def plf_build(self,name,app_src,rtos,with_startup,ble,mesh,usb,objprefix):
         'settings/inflash_settings.c',
         'settings/ota_settings.c',
     ]))
+    if use_ls_ll:
+        sdk_src += ['$SDK_ROOT/module/ble/ll_buf.c']
     inc_list = list(map(lambda x:os.path.join('$SDK_ROOT/',x),['hal_driver/inc',
         'hal_driver/api',
         'module/common',
@@ -134,6 +139,8 @@ def plf_build(self,name,app_src,rtos,with_startup,ble,mesh,usb,objprefix):
         'soc/arm_cm/le501x',
         'soc/arm_cm/le501x/integration',
     ]))
+    if use_ls_ll:
+        inc_list += ['$SDK_ROOT/module/ble/ll']
     rtos_src = []
     if not rtos is None:
         rtos_src = list(map(lambda x:os.path.join('$SDK_ROOT/rtos/freertos/',x),[
@@ -161,14 +168,14 @@ def plf_build(self,name,app_src,rtos,with_startup,ble,mesh,usb,objprefix):
         if mesh:
             self['STACK_LIB'] = File(self.subst('$SDK_ROOT/soc/arm_cm/le501x/bin/libmesh.o'))
         elif ble:
-            self['STACK_LIB'] = File(self.subst('$SDK_ROOT/soc/arm_cm/le501x/bin/libfw.o'))
+            self['STACK_LIB'] = File(self.subst('$SDK_ROOT/soc/arm_cm/le501x/bin/' + ('libls.o' if use_ls_ll else 'libfw.o')))
     if not self.get('STACK_LIB') is None:
         self.Append(LIBS = [self['STACK_LIB']])
     if self.get('STACK_HEX') is None:
         if mesh:
             self['STACK_HEX'] = File(self.subst('$SDK_ROOT/soc/arm_cm/le501x/bin/fw_with_sig_mesh.hex'))
         elif ble:
-            self['STACK_HEX'] = File(self.subst('$SDK_ROOT/soc/arm_cm/le501x/bin/fw.hex'))
+            self['STACK_HEX'] = File(self.subst('$SDK_ROOT/soc/arm_cm/le501x/bin/' + ('ls_stack.hex' if use_ls_ll else 'fw.hex')))
     if self.get('APP_IMAGE_BASE') is None:
         if mesh:
             self['APP_IMAGE_BASE'] = 0x18056000
@@ -180,7 +187,7 @@ def plf_build(self,name,app_src,rtos,with_startup,ble,mesh,usb,objprefix):
         if mesh:
             self['LINKSCRIPT'] = File(self.subst("$SDK_ROOT/soc/arm_cm/le501x/compiler/$COMPILER/mesh.ld"))
         elif ble:
-            self['LINKSCRIPT'] = File(self.subst("$SDK_ROOT/soc/arm_cm/le501x/compiler/$COMPILER/ble.ld"))
+            self['LINKSCRIPT'] = File(self.subst("$SDK_ROOT/soc/arm_cm/le501x/compiler/$COMPILER/" + ('ls_ble.ld' if use_ls_ll else 'ble.ld')))
         else:
             self['LINKSCRIPT'] = File(self.subst("$SDK_ROOT/soc/arm_cm/le501x/compiler/$COMPILER/mcu.ld"))
     if not 'progen' in self['TOOLS']:
@@ -190,7 +197,7 @@ def plf_build(self,name,app_src,rtos,with_startup,ble,mesh,usb,objprefix):
     self.Append(LIBPATH = [self.subst("$SDK_ROOT/soc/arm_cm/le501x/compiler/$COMPILER/")])
     self.Append(CPPPATH = self.inc_dirs(inc_list))
     target = self.Program('build/le501x/'+name,self.variant_dir_source(sdk_src + start_src + app_src + rtos_src),OBJPREFIX = objprefix)
-    self.Depends(target,[self['LINKSCRIPT_PREPROCESSED'],self.subst("$SDK_ROOT/soc/arm_cm/le501x/compiler/$COMPILER/common.ld")])
+    self.Depends(target,[self['LINKSCRIPT_PREPROCESSED'],self.subst("$SDK_ROOT/soc/arm_cm/le501x/compiler/$COMPILER/" + ('ls_common.ld' if use_ls_ll else 'common.ld'))])
     return target
 
 env.AddMethod(plf_postaction)

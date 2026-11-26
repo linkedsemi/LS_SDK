@@ -8,6 +8,12 @@ if(CONFIG_SOC_LE5010)
     ../soc/arm_cm/le501x/integration
     ../hal_driver/api
     ../hal_driver/inc
+    ../module/common
+    ../module/debug
+    ../module/ble
+    ../module/ble/ll
+    ../module/static_buffer
+    ../module/tinyfs
   )
 
   zephyr_library_include_directories(
@@ -16,26 +22,30 @@ if(CONFIG_SOC_LE5010)
     ../module/debug
     ../module/tinyfs
     ../module/ble
+    ../module/ble/ll
     ../module/static_buffer
   )
 
   zephyr_library_sources(
+    ../module/ble/ll_buf.c
     ../module/common/common.c
     ../module/debug/ls_dbg.c
     ../module/debug/log.c
+    ../module/static_buffer/linked_buffer.c
     ../hal_driver/src/calc_div.c
     ../hal_driver/src/ls_hal_trng.c
     ../hal_driver/src/ls_hal_flash.c
     ../hal_driver/src/ls_hal_flash_qspi.c
     ../hal_driver/src/ls_hal_flash_swint.c
+    ../hal_driver/src/flash_inst1.c
     ../hal_driver/src/ls_hal_qspi.c
     ../hal_driver/src/ls_hal_ecc.c
     ../hal_driver/src/ls_hal_pis.c
     ../soc/arm_cm/systick.c
     ../soc/arm_cm/le501x/cpu.c
     ../soc/arm_cm/le501x/platform.c
-    ../soc/arm_cm/le501x/sleep.c
     ../soc/arm_cm/le501x/stack_var.c
+    ../soc/arm_cm/le501x/sleep.c
     ../soc/arm_cm/le501x/sys_stat.c
     ../soc/arm_cm/le501x/compiler/gnu/swint_asm.S
     ../soc/arm_cm/le501x/compiler/gnu/sleep_asm.S
@@ -46,26 +56,49 @@ if(CONFIG_SOC_LE5010)
     ../soc/arm_cm/le501x/integration/ls_msp_trng.c
     ../soc/arm_cm/le501x/integration/ls_msp_ecc.c
     ../soc/arm_cm/le501x/integration/ls_msp_pis.c
-    ../soc/arm_cm/le501x/integration/ls_msp_qspi.c
     ../soc/arm_cm/le501x/integration/modem_rf_le501x.c
   )
 
+  set(LS_STACK_BIN ${CMAKE_CURRENT_SOURCE_DIR}/../soc/arm_cm/le501x/bin)
   zephyr_link_libraries(
-    ll_fw
-    -L${CMAKE_CURRENT_SOURCE_DIR}/../soc/arm_cm/le501x/bin
+    ls_ll_adapter
+    -L${LS_STACK_BIN}
   )
+
+  zephyr_compile_definitions(LE501X)
+  zephyr_compile_definitions(LS_LL)
 
   zephyr_linker_sources(
     NOINIT
     reset_retain.ld
   )
 
+  # Flash layout (512K at 0x18000000), see le501x_evb.dts:
+  #
+  #   0x18000000  info + SBL       info header, MAC at 0x30, SBL at 0x300
+  #   0x18002000  ls_stack.hex     link-layer image, ends at 0x1801DA60
+  #   LS_APP_BASE application      CONFIG_FLASH_LOAD_OFFSET above the image
+  #   0x1807C000  storage          tinyfs/NVDS: BD address, IRK, bonds
+  #
+  # LS_APP_BASE is written into the info header, the SBL jumps there.
+  math(EXPR LS_APP_BASE "${CONFIG_FLASH_BASE_ADDRESS} + ${CONFIG_FLASH_LOAD_OFFSET}"
+       OUTPUT_FORMAT HEXADECIMAL)
+  math(EXPR LS_STACK_END_MIN "0x1801E000")
+
+  if(LS_APP_BASE LESS LS_STACK_END_MIN)
+    message(FATAL_ERROR
+      "Application base ${LS_APP_BASE} (CONFIG_FLASH_LOAD_OFFSET="
+      "${CONFIG_FLASH_LOAD_OFFSET}) overlaps ls_stack.hex, which ends at "
+      "0x1801DA60")
+  endif()
+
   set_property(GLOBAL APPEND PROPERTY extra_post_build_commands
-    COMMAND ${PYTHON_EXECUTABLE} ${ZEPHYR_CURRENT_MODULE_DIR}/tools/le501x/info_sbl_merge.py 
-    ${ZEPHYR_CURRENT_MODULE_DIR}/soc/arm_cm/le501x/bin/bram.bin 0x18026000 ${CMAKE_BINARY_DIR}/zephyr/info_sbl.hex)
+    COMMAND ${PYTHON_EXECUTABLE} ${ZEPHYR_CURRENT_MODULE_DIR}/tools/le501x/info_sbl_merge.py
+    ${ZEPHYR_CURRENT_MODULE_DIR}/soc/arm_cm/le501x/bin/bram.bin ${LS_APP_BASE} ${CMAKE_BINARY_DIR}/zephyr/info_sbl.hex)
   set_property(GLOBAL APPEND PROPERTY extra_post_build_commands
-    COMMAND ${PYTHON_EXECUTABLE} ${ZEPHYR_CURRENT_MODULE_DIR}/tools/hexmerge.py 
-    ${CMAKE_BINARY_DIR}/zephyr/info_sbl.hex ${ZEPHYR_CURRENT_MODULE_DIR}/soc/arm_cm/le501x/bin/ll_fw.hex 
+    COMMAND ${PYTHON_EXECUTABLE} ${ZEPHYR_CURRENT_MODULE_DIR}/tools/hexmerge.py
+    ${CMAKE_BINARY_DIR}/zephyr/info_sbl.hex
+    ${LS_STACK_BIN}/ls_stack.hex
     ${CMAKE_BINARY_DIR}/zephyr/${CONFIG_KERNEL_BIN_NAME}.hex > production.hex)
 endif()
 

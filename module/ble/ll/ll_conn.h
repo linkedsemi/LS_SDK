@@ -12,6 +12,7 @@
 #include "ll_hci.h"
 #include "evt_ctrl.h"
 #include "ll_env.h"
+#include "fifo.h"
 #define LLCP_PDU_CTRDATA_MAX_LENGTH 24
 #define CCM_PACKET_COUNTER_SIZE 5
 #define SESS_KEY_DIV_LEN    0x08
@@ -333,27 +334,27 @@ enum tx_ctrl_buf_idx
     LLCP_TX_BUF_LOCAL_PROCEDURE,
     LLCP_TX_BUF_PEER_PROCEDURE,
     LLCP_TX_BUF_MAX,
+    LLCP_TX_BUF_INVALID = 0xff,
 };
 
 enum llcp_tx_ctrl_status
 {
     LLCP_TX_IDLE,
+    LLCP_TX_PENDING,
     LLCP_TX_ONGOING,
     LLCP_TX_ACKED,
 };
 
-struct hci_air_tx_type
-{
-    struct co_list_hdr hdr;
-    uint16_t type;
-    enum llcp_tx_ctrl_status status;
-};
-
-#define LLCP_AIR_TX_TYPE (0xffff)
 
 struct llcp_tx_pdu_env
 {
-    struct hci_air_tx_type llcp_tx[LLCP_TX_BUF_MAX];
+    #ifdef LE501X
+    struct fifo_env ongoing;
+    uint8_t ongoing_buf[LLCP_TX_BUF_MAX];
+    #else
+    enum tx_ctrl_buf_idx curr_idx;
+    #endif
+    enum llcp_tx_ctrl_status status[LLCP_TX_BUF_MAX];
     struct llcp_termination_pdu terminate;
     struct llcp_normal_pdu local_proc;
     struct llcp_normal_pdu peer_proc;
@@ -369,9 +370,7 @@ struct ll_ctrl_procedure
 struct ll_conn_env{
     struct ll_evt evt;
     struct co_list pending_tx;
-    struct co_list received;
-    struct co_list rx_acl_data;
-    struct hci_air_tx_type *tx;
+    struct hci_acl_air_tx_data *tx;
     struct hci_acl_air_rx_data *rx;
     timer_t supv_to_timer;
     struct ll_ctrl_procedure local;
@@ -406,6 +405,13 @@ struct ll_conn_env{
     uint8_t master;
     uint8_t peer_version_valid;
     uint8_t peer_features_valid;
+    #ifdef LE501X
+    struct tx_desc *tx_desc_buf;
+    uint8_t tx_desc_idx;
+    uint8_t prog_tx_desc_idx;
+    uint8_t prog_count;
+    bool cs_lastempty;
+    #endif
 };
 
 extern uint16_t conn_data_max_len;
@@ -457,11 +463,18 @@ bool htimer_conn_evt_header_rx(struct ll_evt *evt,bool third_byte,uint8_t *remai
 
 enum ll_evt_transition_type htimer_conn_tx_end(struct ll_evt *evt);
 
-void rx_buf_release_protected_swint(struct hci_acl_air_rx_data *ptr);
+void ll_conn_rx_buf_release_protected_swint(struct hci_acl_air_rx_data *ptr);
 
-struct hci_acl_air_tx_data *hci_acl_data_rx_buf_alloc(void);
+struct hci_acl_air_tx_data *ll_conn_tx_buf_alloc(void);
 
 enum ll_evt_transition_type htimer_conn_evt_sync_timeout(struct ll_evt *evt);
 
+void ble_conn_evt_start_handler(struct ll_evt *evt);
+
+void ble_conn_rx_pkt_handler(struct ll_evt *evt);
+
+void ble_conn_evt_before_end(struct ll_evt *evt);
+
+void ble_conn_tx_pkt_handler(struct ll_evt *evt);
 #endif
 

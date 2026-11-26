@@ -123,6 +123,16 @@ static inline uint32_t flash_time_us2ticks(uint32_t us) { return us * SDK_HCLK_M
 
 #if defined(__ZEPHYR__)
 #include <zephyr/sys/atomic.h>
+/* TODO: atomic_inc 与 atomic_dec 也要内敛调用，用 zephyr 的实现会发起函数调用 */
+static inline bool atomic_cas_ram(long *ptr, long oldval, long newval)
+{
+    if(*ptr == oldval) {
+        *ptr = newval;
+        return true;
+    } else {
+        return false;
+    }
+}
 #else
 static inline bool atomic_cas_ram(long *ptr, long oldval, long newval)
 {

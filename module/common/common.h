@@ -17,8 +17,9 @@ extern const unsigned char one_bits[];
 /// Get the number of columns within a 2-D array
 #define ARRAY_NB_COLUMNS(array)  (sizeof((array[0]))/sizeof((array)[0][0]))
 
-/// Macro to get a structure from one of its structure field
-#if !defined(__ZEPHYR__)
+#ifdef __ZEPHYR__
+#include <zephyr/sys/util.h>
+#else
 #ifndef CONTAINER_OF
 #define CONTAINER_OF(ptr, type, member)    ((type *)( (char *)ptr - offsetof(type,member) ))
 #endif
