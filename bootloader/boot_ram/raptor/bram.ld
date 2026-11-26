@@ -16,19 +16,31 @@ log_output_fn = 0x0060064c;
 boot_io_read = 0x0040a8d0;
 per_func1_enable = 0x00400494;
 __riscv_save_12 = 0x0040ba18;
+__riscv_save_11 = 0x0040ba20;
 __riscv_save_10 = 0x0040ba20;
-__riscv_save_11 = __riscv_save_10;
+__riscv_save_9 = 0x0040ba20;
+__riscv_save_8 = 0x0040ba20;
 __riscv_save_4 = 0x0040ba2e;
-__riscv_save_5 = __riscv_save_4;
+__riscv_save_5 = 0x0040ba2e;
+__riscv_save_6 = 0x0040ba2e;
+__riscv_save_7 = 0x0040ba2e;
 __riscv_save_0 = 0x0040ba48;
-__riscv_save_1 = __riscv_save_0;
+__riscv_save_1 = 0x0040ba48;
+__riscv_save_2 = 0x0040ba48;
+__riscv_save_3 = 0x0040ba48;
 __riscv_restore_12 = 0x0040ba54;
 __riscv_restore_10 = 0x0040ba58;
-__riscv_restore_11 = __riscv_restore_10;
+__riscv_restore_11 = 0x0040ba58;
+__riscv_restore_9 = 0x0040ba58;
+__riscv_restore_8 = 0x0040ba58;
 __riscv_restore_4 = 0x0040ba62;
-__riscv_restore_5 = __riscv_restore_4;
+__riscv_restore_5 = 0x0040ba62;
+__riscv_restore_6 = 0x0040ba62;
+__riscv_restore_7 = 0x0040ba62;
 __riscv_restore_0 = 0x0040ba6c;
-__riscv_restore_1 = __riscv_restore_0;
+__riscv_restore_1 = 0x0040ba6c;
+__riscv_restore_2 = 0x0040ba6c;
+__riscv_restore_3 = 0x0040ba6c;
 SECTIONS
 {
     .text 0x00500000:

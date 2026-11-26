@@ -10,6 +10,7 @@
 #include "ls_soc_gpio.h"
 #include "ls_hal_ssiv2.h"
 #include "common.h"
+#include "pll_demo.h"
 #define MODE_PIN_MEDIA      PBB00
 #define MODE_PIN_SECURE     PBB04
 #define MODE_PIN_DWUART     PF06
@@ -31,7 +32,7 @@
 #define SSI_FLASH_AWLEN             7u    /* 8 AXI beats per burst */
 #define SSI_FLASH_RX_RAMPLE_DELAY   0u
 
-#define SECONDARY_IMAGE_OFFSET      0x8000
+#define SECONDARY_IMAGE_OFFSET      0x2000
 
 enum BOOT_START_FROM
 {
@@ -71,6 +72,8 @@ bool boot_nonsecure(uint32_t *exe_addr);
 void boot_otpv2_read(uint32_t offset, uint32_t *data, uint32_t length);
 bool boot_io_read(uint16_t pin);
 __attribute__((__noreturn__)) void goto_next(void *exe_addr);
+bool ali_mode;
+bool secure_mode;
 
 uint8_t get_part_start()
 {
@@ -288,10 +291,11 @@ static void boot_flow(bool ali_mode, bool secure_mode, uint8_t flow)
 void boot_ram_start()
 {
     __disable_irq();
+    cmu910_clk_bringup_800m();
     boot_otpv2_read(0x0, (uint32_t *)&otp_cfg, sizeof(otp_cfg)/sizeof(uint32_t));
     uint8_t flow = boot_flow_get();
-    bool ali_mode = boot_io_read(MODE_PIN_ALI) || otp_cfg.startup_param.ali_mode_enable;
-    bool secure_mode = boot_io_read(MODE_PIN_SECURE) || otp_cfg.startup_param.secure_enable;
+    ali_mode = boot_io_read(MODE_PIN_ALI) || otp_cfg.startup_param.ali_mode_enable;
+    secure_mode = boot_io_read(MODE_PIN_SECURE) || otp_cfg.startup_param.secure_enable;
     g_boot_media_env.init = init;
     g_boot_media_env.read = quad_read;
     boot_flow(ali_mode, secure_mode, flow);
