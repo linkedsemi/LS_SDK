@@ -47,6 +47,9 @@ SECTIONS
     {
         *(.text.boot_ram_start)
         *(.text* .rodata*)
+        /* Exported to the application as an absolute symbol; nothing inside
+           boot_ram references it, so keep it from --gc-sections. */
+        KEEP(*(.text.ssi_flash_quad_read_internal_async))
         __boot_ram_end__ = .;
     }
     .bss (NOLOAD):
