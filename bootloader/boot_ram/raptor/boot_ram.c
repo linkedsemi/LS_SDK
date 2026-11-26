@@ -107,7 +107,7 @@ void ssi_flash_quad_read_init(reg_axi_ssi_t *reg)
 
 }
 
-static void ssi_flash_quad_read_internal(reg_axi_ssi_t *reg, uint8_t slave_select, uint32_t offset, void *data, uint16_t length_minus_1)
+void ssi_flash_quad_read_internal_async(reg_axi_ssi_t *reg, uint8_t slave_select, uint32_t offset, void *data, uint16_t length_minus_1)
 {
     reg->ddress_block2.AXIAR0 = (uint32_t)data;
 
@@ -118,7 +118,11 @@ static void ssi_flash_quad_read_internal(reg_axi_ssi_t *reg, uint8_t slave_selec
     reg->ddress_block.SER = slave_select;
 
     reg->ddress_block.SSIENR = 1u;
+}
 
+void ssi_flash_quad_read_internal(reg_axi_ssi_t *reg, uint8_t slave_select, uint32_t offset, void *data, uint16_t length_minus_1)
+{
+    ssi_flash_quad_read_internal_async(reg,slave_select,offset,data,length_minus_1);
     while(reg->ddress_block.SSIENR);
 }
 
