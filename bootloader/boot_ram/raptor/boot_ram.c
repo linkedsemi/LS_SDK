@@ -283,8 +283,6 @@ static void boot_flow(bool ali_mode, bool secure_mode, uint8_t flow)
         }
     }
 
-
-    memset((uint8_t *)&otp_cfg, 0x0, sizeof (otp_cfg));
     goto_next((void *)exe_addr);
 }
 
