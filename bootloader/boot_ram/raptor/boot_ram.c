@@ -287,6 +287,15 @@ static void boot_flow(bool ali_mode, bool secure_mode, uint8_t flow)
         }
     }
 
+	uint32_t value = __get_MSTATUS();
+	MODIFY_REG(value, 0x6000, 0x2000);
+	__set_MSTATUS(value);//enable fpu
+	value = __get_MHCR();
+	value |= (CACHE_MHCR_WB_Msk | CACHE_MHCR_WA_Msk | CACHE_MHCR_RS_Msk
+		| CACHE_MHCR_BPE_Msk | CACHE_MHCR_BTB_Msk | CACHE_MHCR_DE_Msk
+		| CACHE_MHCR_IE_Msk);
+	__set_MHCR(value);
+
     goto_next((void *)exe_addr);
 }
 
