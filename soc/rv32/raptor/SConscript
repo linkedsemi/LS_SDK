@@ -35,6 +35,7 @@ def plf_build(self,name,app_src,rtos,with_startup,ble,mesh,usb,objprefix):
         'rv32/raptor/ls_msp_otbn.c',
         'rv32/raptor/ls_msp_sm4.c',
         'rv32/raptor/ls_msp_iwdg.c',
+        'rv32/raptor/ls_msp_sha512.c',
     ]))
     sdk_src += list(map(lambda x:os.path.join('$SDK_ROOT/hal_driver/',x),[
         'src/otbn/text_array/otbn_p256_basemult.c',
@@ -60,7 +61,7 @@ def plf_build(self,name,app_src,rtos,with_startup,ble,mesh,usb,objprefix):
         'src/ls_hal_otpv2.c',
         # 'src/ls_hal_sha.c',
         # 'src/ls_hal_sha_dma.c',
-        # 'src/ls_hal_sha512.c',
+        'src/ls_hal_sha512.c',
         'src/ls_hal_sm4.c',
         'src/ls_hal_crc.c',
         # 'src/ls_hal_can.c',
