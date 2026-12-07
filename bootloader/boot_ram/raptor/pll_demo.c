@@ -410,7 +410,7 @@ void cmu910_clk_bringup(void)
 /* 完整时钟 bring-up（c908 跑 800M）：PLL -> 总线时钟 -> 门控 -> c908 复位释放 */
 void cmu910_clk_bringup_800m(void)
 {
-    pll_en_full(800, 25, 25, 1);                /* APLL=800M（供 c908 pll_src=2 的 clk_apll_800m） */
+    pll_en_full(800, 891, 25, 3);  /* vpll=890Mhz、dpll=800 or 400Mhz */
     e906_clk_cfg(3, 2, 2, 2, 2, 0, 0, 0, 0, 0);
     c908_800m_demo();                           /* c908 跑 800M（选频 + 门控，无 EMA） */
     e906_clk_enable(1, 1, 1);
