@@ -146,6 +146,8 @@ static void init(struct boot_media_env *env,uint8_t flow, uint32_t base_offset)
     env->base_offset = base_offset;
     per_func1_enable(PU06); //dat2
     per_func1_enable(PU07); //dat3
+    io_cfg_input(PU06);
+    io_cfg_input(PU07);
     ssi_flash_quad_read_init((void *)env->reg);
 }
 
