@@ -23,7 +23,7 @@
 #define ECC_P521_COORD_BYTES  (96)  /* 3 WDRs = 96 bytes, 4-byte aligned for HAL */
 #define ECC_P521_IMEM_SIZE    (g_ecc_p521_imem_size)
 #define ECC_P521_DMEM_SIZE    (g_ecc_p521_dmem_size)
-#define ECC_P521_DMEM_TOTAL   (4096)
+#define ECC_P521_DMEM_TOTAL   (3072)
 
 /* External firmware data */
 extern const uint8_t g_ecc_p521_imem[];
