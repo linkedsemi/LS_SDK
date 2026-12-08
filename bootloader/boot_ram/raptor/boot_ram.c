@@ -36,7 +36,7 @@
 #define SSI_FLASH_AWLEN             7u    /* 8 AXI beats per burst */
 #define SSI_FLASH_RX_RAMPLE_DELAY   0u
 
-#define SECONDARY_IMAGE_OFFSET      0x2000
+#define SECONDARY_IMAGE_OFFSET      0x3000
 
 enum BOOT_START_FROM
 {
