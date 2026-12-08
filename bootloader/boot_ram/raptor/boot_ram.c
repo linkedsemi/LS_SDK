@@ -11,6 +11,10 @@
 #include "ls_hal_ssiv2.h"
 #include "common.h"
 #include "pll_demo.h"
+#include "ls_msp_uart.h"
+
+#define LOG_DWUART  DWUART12
+
 #define MODE_PIN_MEDIA      PBB00
 #define MODE_PIN_SECURE     PBB04
 #define MODE_PIN_DWUART     PF06
@@ -28,7 +32,7 @@
 #define SSI_FLASH_INST_LEN          2
 #define SSI_FLASH_ADDR_LEN          8
 #define SSI_FLASH_QUAD_READ_OPCODE  0x6c /* 1-1-4, 4-byte address */
-#define SSI_FLASH_BAUDR_SCKDV       4u    /* sclk = ssi_clk / (2 * SCKDV) */
+#define SSI_FLASH_BAUDR_SCKDV       10u    /* sclk = ssi_clk / (2 * SCKDV) */
 #define SSI_FLASH_AWLEN             7u    /* 8 AXI beats per burst */
 #define SSI_FLASH_RX_RAMPLE_DELAY   0u
 
@@ -304,7 +308,14 @@ static void boot_flow(bool ali_mode, bool secure_mode, uint8_t flow)
 void boot_ram_start()
 {
     __disable_irq();
+    while(LOG_DWUART->USR & DWUART_BUSY_MASK);
     cmu910_clk_bringup_800m();
+    REG_FIELD_WR(LOG_DWUART->LCR, DWUART_DLAB, 1);
+    LOG_DWUART->DLF = 0;
+    LOG_DWUART->RBR_THR_DLL = 108;
+    LOG_DWUART->DLH_IER = 0;
+    REG_FIELD_WR(LOG_DWUART->LCR, DWUART_DLAB, 0);
+    LOG_I("enter boot ram\n");
     boot_otpv2_read(0x0, (uint32_t *)&otp_cfg, sizeof(otp_cfg)/sizeof(uint32_t));
     uint8_t flow = boot_flow_get();
     ali_mode = boot_io_read(MODE_PIN_ALI) || otp_cfg.startup_param.ali_mode_enable;
