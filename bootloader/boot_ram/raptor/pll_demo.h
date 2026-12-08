@@ -2,24 +2,24 @@
  * pll_demo.h
  * ==========
  * CMU910 SoC 时钟 bring-up demo —— 「基地址 + 偏移地址」寄存器访问方式。
- *
+   *
  * 覆盖两部分：
  *   1) PLL 配置（TOP_DIG_APB_CFG 模块，基地址 0xa0014000）
  *   2) e906/c908 的 CPU 时钟配置 + 使能（CPU0_SYS_CFG 模块，基地址 0x01300000）
- *
+      *
  * 将原 SDK 中以「结构体指针 + 位域宏」访问寄存器的方式：
  *   REG_FIELD_WR(TOP_DIG_CFG->APLL_CTL0, TOP_DIG_APLL_XXX, val)
  *   REG_FIELD_WR(CPU0_SYS_CFG->CPU1_SYS_CFG_REG2, CPU1_SYS_XXX, val)
  * 改写为「基地址 + 偏移地址」的裸寄存器访问：
  *   field32_wr(PLL_TOP_DIG_BASE, PLL_APLL_CTL0_OFFSET, POS, MASK, val)
  *   field32_wr(CPU0_SYS_CFG_BASE, CPU1_SYS_CFG_REG2_OFFSET, POS, MASK, val)
- *
+    *
  * 基地址来源：
  *   _reg_base_addr.h : REG_TOP_DIG_APB_CFG_BASE = 0xa0014000
  *                      REG_CPU0_SYS_CFG_BASE    = 0x01300000
  *   addr_map.h       : TOP_DIG_APB_CFG_L        = 0xa0014000
  *                      CPU0_SYS_CFG_L           = 0x01300000
- */
+    */
 
 #ifndef PLL_DEMO_H
 #define PLL_DEMO_H
@@ -58,7 +58,7 @@ static inline uint32_t field32_rd(uint32_t base, uint32_t offset, uint32_t pos, 
 /* ============================================================================
  * 一、PLL 配置（TOP_DIG_APB_CFG）
  * ========================================================================== */
-#define PLL_TOP_DIG_BASE          0xa0014000u   /* TOP_DIG_APB_CFG 模块基地址 */
+   #define PLL_TOP_DIG_BASE          0xa0014000u   /* TOP_DIG_APB_CFG 模块基地址 */
 
 /* 寄存器偏移（字节） */
 #define PLL_APLL_CTL0_OFFSET      0x38u
@@ -114,7 +114,7 @@ static inline uint32_t pll_field_rd(uint32_t offset, uint32_t pos, uint32_t mask
  * 二、e906 / c908 CPU 时钟（CPU0_SYS_CFG）
  *    c908 的时钟配置寄存器位于 CPU0_SYS_CFG 空间（由 e906 管理核配置）
  * ========================================================================== */
-#define CPU0_SYS_CFG_BASE         0x01300000u
+   #define CPU0_SYS_CFG_BASE         0x01300000u
 
 /* e906 (cpu0) 自身时钟寄存器偏移 */
 #define CPU0_SYS_CFG_REG1_OFFSET  0x178u   /* AHB 时钟：源选择 + 分频 + 门控 */
@@ -130,10 +130,10 @@ static inline uint32_t pll_field_rd(uint32_t offset, uint32_t pos, uint32_t mask
 
 /* 时钟源选择字段（one-hot，写 1<<(src-1)）
  *   SW3：3 选 1（AHB/APB）      SW4：4 选 1（c908 PLL_CPU） */
-#define CLK_SW3_POS               1u
-#define CLK_SW3_MASK              0x000000feu
-#define CLK_SW4_POS               1u
-#define CLK_SW4_MASK              0x000003feu
+     #define CLK_SW3_POS               1u
+     #define CLK_SW3_MASK              0x000000feu
+     #define CLK_SW4_POS               1u
+     #define CLK_SW4_MASK              0x000003feu
 
 /* 分频字段 DIV0_DIV4（4 bit）：div = N -> 实际分频 = N+1 */
 #define CLK_DIV_POS               8u
@@ -194,7 +194,7 @@ static inline uint32_t pll_field_rd(uint32_t offset, uint32_t pos, uint32_t mask
 void apll_div(int sel);                        /* APLL，sel ∈ {1200,1333,1250,800} MHz */
 void bpll_en(void);                            /* BPLL 使能（PD=0） */
 void cpll_en(void);                            /* CPLL 使能（PD=0） */
-void dpll_en(int sel);                         /* DPLL，sel ∈ {0=1325MHz, 1=700MHz} */
+void dpll_en(int sel);                         /* DPLL，sel ∈ {0=1325MHz, 1=700MHz, 2=600MHz, 3=800MHz} */
 void vpll_div(int sel, int ref_clk_sel);       /* VPLL，ref_clk_sel ∈ {25,148,74,37,18,24} */
 void pll_en_full(int apll_div_sel, int vpll_div_sel,
                  int vpll_ref_clk_sel, int dpll_div_sel);  /* 全 PLL + 等锁定（与 pll_div.h 签名一致） */
@@ -225,7 +225,7 @@ void c908_1g_demo(void);    /* = c908_clk_1g()   + c908_clk_enable(1,1) */
 /* ---- c908 复位释放 + 启动（等价 sys_drv.c 的 c908_boot） ---- */
 /* weak：与 SDK sys_drv.c 的同名 c908_boot 共存时让位（避免链接重复符号），
  * 若需强制走本 demo 的实现，去掉 weak 并移除 sys_drv.c 中的 c908_boot。 */
-__attribute__((weak)) void c908_boot(uint32_t boot_type);   /* boot_type ∈ {BOOT_AXI_SRAM, BOOT_DDR} */
+   __attribute__((weak)) void c908_boot(uint32_t boot_type);   /* boot_type ∈ {BOOT_AXI_SRAM, BOOT_DDR} */
 
 /* 完整时钟 bring-up：PLL -> 总线时钟 -> 门控 -> c908 复位释放 */
 void cmu910_clk_bringup(void);         /* 默认 c908 跑 1G */
