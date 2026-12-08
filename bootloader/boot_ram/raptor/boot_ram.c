@@ -76,6 +76,7 @@ bool boot_nonsecure(uint32_t *exe_addr);
 void boot_otpv2_read(uint32_t offset, uint32_t *data, uint32_t length);
 bool boot_io_read(uint16_t pin);
 __attribute__((__noreturn__)) void goto_next(void *exe_addr);
+void *ssi_read_async;
 bool ali_mode;
 bool secure_mode;
 
@@ -320,6 +321,7 @@ void boot_ram_start()
     uint8_t flow = boot_flow_get();
     ali_mode = boot_io_read(MODE_PIN_ALI) || otp_cfg.startup_param.ali_mode_enable;
     secure_mode = boot_io_read(MODE_PIN_SECURE) || otp_cfg.startup_param.secure_enable;
+    ssi_read_async = ssi_flash_quad_read_internal_async;
     g_boot_media_env.init = init;
     g_boot_media_env.read = quad_read;
     boot_flow(ali_mode, secure_mode, flow);
