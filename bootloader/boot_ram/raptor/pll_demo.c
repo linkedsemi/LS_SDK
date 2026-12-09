@@ -30,6 +30,12 @@
 #include "reg_top_dig.h"
 #include "reg_ana_periph_sys.h"
 
+#define DDR_DATA_RATE_1600M 0
+#define DDR_DATA_RATE_2400M 1
+#define DDR_DATA_RATE_2666M 0
+#define DDR_DATA_RATE_2800M 0
+#define DDR_DATA_RATE_3200M 0
+
 /* CFG 结构体指针宏（与 reg_chip.h 中定义一致；用 #ifndef 防止与软件侧同名冲突） */
 #ifndef CPU0_SYS_CFG
 #define CPU0_SYS_CFG           ((reg_cpu0_sys_t *)   (REG_CPU0_SYS_CFG_BASE))
@@ -1101,7 +1107,13 @@ void cmu910_clk_bringup(void)
     */
 void cmu910_clk_bringup_800m(void)
 {
-   pll_en_full(800, 240, 25, 3);                /* APLL=800M（供 c908 pll_src=2 的 clk_apll_800m）,vpll 240M,dpll 800/400Mhz */
+#if ((DDR_DATA_RATE_1600M == 1) || (DDR_DATA_RATE_2400M == 1) || (DDR_DATA_RATE_3200M == 1))
+    pll_en_full(800, 240, 25, 3);
+#elif (DDR_DATA_RATE_2800M == 1)
+    pll_en_full(800, 240, 25, 1);
+#elif (DDR_DATA_RATE_2666M == 1)
+    pll_en_full(800, 240, 25, 0);
+#endif
 
    /* 1. E906 + 各子系统总线选源/分频（bringup 统一配置，main 不再重复调用） */
    e906_clk_cfg(3, 2, 2, 2, 2, 0, 0, 0, 0, 0); /* E906: ahb=3(clk_cpll_400m/400M) apb0~3=2(clk_bpll_333m/333M)；div=0/0/0/0(div=N=>/(N+1)，0=÷1) */
@@ -1118,4 +1130,33 @@ void cmu910_clk_bringup_800m(void)
 
    /* 4. 最后启动 C908（释放复位） */
 //    c908_boot(BOOT_AXI_SRAM);
+
+    // 关 clock gate 
+    DDR_SYS_CFG->CLK_DDRMC_CLK_CG0_REG        = 0x0;
+    DDR_SYS_CFG->CLK_DDRMC_D2_CLK_CG0_REG     = 0x0;
+    DDR_SYS_CFG->CLK_DDRMC_REF_CLK_CG0_REG    = 0x0;
+    DDR_SYS_CFG->CLK_DDRPHY_1X_IN_CLK_CG0_REG = 0x0;
+    DDR_SYS_CFG->CLK_DDRPHY_4X_IN_CLK_CG0_REG = 0x0;
+    // DDR Reflush 时钟 50M 
+    DDR_SYS_CFG->CLK_DDRMC_REF_CLK_DEGLITCH_SW2_REG  = 0x2;
+
+#if ((DDR_DATA_RATE_2800M == 1) || (DDR_DATA_RATE_3200M == 1))
+    DDR_SYS_CFG->CLK_DDRMC_CLK_DEGLITCH_SW4_REG      = 0x8;
+    DDR_SYS_CFG->CLK_DDRMC_D2_CLK_DEGLITCH_SW4_REG   = 0x8;
+    DDR_SYS_CFG->CLK_DDRPHY_1X_IN_CLK_DEGLITCH_SW4_REG = 0x8;
+#elif ((DDR_DATA_RATE_2400M == 1))
+    DDR_SYS_CFG->CLK_DDRMC_CLK_DEGLITCH_SW4_REG      = 0x2;
+    DDR_SYS_CFG->CLK_DDRMC_D2_CLK_DEGLITCH_SW4_REG   = 0x2;
+    DDR_SYS_CFG->CLK_DDRPHY_1X_IN_CLK_DEGLITCH_SW4_REG = 0x2;
+#elif ((DDR_DATA_RATE_1600M == 1) || (DDR_DATA_RATE_2666M == 1))
+    DDR_SYS_CFG->CLK_DDRMC_CLK_DEGLITCH_SW4_REG      = 0x4;
+    DDR_SYS_CFG->CLK_DDRMC_D2_CLK_DEGLITCH_SW4_REG   = 0x4;
+    DDR_SYS_CFG->CLK_DDRPHY_1X_IN_CLK_DEGLITCH_SW4_REG = 0x4;
+#endif
+
+    // 开 clock gate
+    DDR_SYS_CFG->CLK_DDRMC_CLK_CG0_REG        = 0x1;
+    DDR_SYS_CFG->CLK_DDRMC_D2_CLK_CG0_REG     = 0x1;
+    DDR_SYS_CFG->CLK_DDRMC_REF_CLK_CG0_REG    = 0x1;
+    DDR_SYS_CFG->CLK_DDRPHY_1X_IN_CLK_CG0_REG = 0x1;
 }
