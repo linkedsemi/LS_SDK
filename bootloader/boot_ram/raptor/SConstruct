@@ -19,3 +19,4 @@ env.AddPostAction(target,Action('$OBJDUMP -d -z -x $TARGET > ${TARGET.base}.asm'
 env.AddPostAction(target,Action('$OBJCOPY -O ihex $TARGET ${TARGET.base}.hex'))
 env.AddPostAction(target,Action('$READELF -s $TARGET > ${TARGET.base}.defsym'))
 env.AddPostAction(target,Action('$OBJCOPY -O binary ${TARGET.base}.elf ${TARGET.base}.bin'))
+env.AddPostAction(target,Action('python $SDK_ROOT/tools/raptor/header_merge_non_secure.py -i ${TARGET.base}.bin -o ${TARGET.base}_header.bin -a 0x500000 -p 512'))
