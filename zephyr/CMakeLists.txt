@@ -595,5 +595,25 @@ if(CONFIG_SOC_LSRAPTOR_E906)
   zephyr_compile_definitions(GLOBAL_OUTPUT_LVL=0)
   zephyr_compile_definitions(CONFIG_INTC_CLIC)
 
+  if(CONFIG_BUILD_OUTPUT_BIN)
+    string(REPLACE "/" "_" CONFIG_BOARD_TARGET_MODIFIED "${CONFIG_BOARD_TARGET}")
+    string(REPLACE "@" "_" CONFIG_BOARD_TARGET_MODIFIED_2 "${CONFIG_BOARD_TARGET_MODIFIED}")
+
+    set(RAPTOR_FLASH_BIN ${PROJECT_BINARY_DIR}/${CONFIG_KERNEL_BIN_NAME}_flash_${CONFIG_BOARD_TARGET_MODIFIED_2}.bin)
+
+    add_custom_command(
+      OUTPUT ${RAPTOR_FLASH_BIN}
+      COMMAND ${PYTHON_EXECUTABLE} ${ZEPHYR_CURRENT_MODULE_DIR}/tools/raptor/header_merge_non_secure.py
+              -i ${PROJECT_BINARY_DIR}/${CONFIG_KERNEL_BIN_NAME}.bin
+              -o ${RAPTOR_FLASH_BIN}
+              -a ${CONFIG_FLASH_BASE_ADDRESS}
+              -p 512
+      DEPENDS ${PROJECT_BINARY_DIR}/${CONFIG_KERNEL_BIN_NAME}.bin
+              ${ZEPHYR_CURRENT_MODULE_DIR}/tools/qsh/header_merge_non_secure.py
+      COMMENT "Generating headed image ${RAPTOR_FLASH_BIN}"
+      VERBATIM
+    )
+    add_custom_target(raptor_flash_bin ALL DEPENDS ${RAPTOR_FLASH_BIN})
+  endif()
   # riscv64-unknown-elf-objdump.exe -d -r -x  zephyr.elf > production.asm
 endif()
