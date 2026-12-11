@@ -52,8 +52,10 @@ SECTIONS
         KEEP(*(.text.ssi_flash_quad_read_internal_async))
         __boot_ram_end__ = .;
     }
-    .bss 0x501ff8(NOLOAD):
+    .bss 0x501ff0(NOLOAD):
     {
+        *(.bss.ssi_read_init)
+        *(.bss.ssi_read_deinit)
         *(.bss.ssi_read_async)
         *(.bss.secure_mode)
         *(.bss.ali_mode)
