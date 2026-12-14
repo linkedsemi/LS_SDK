@@ -1108,11 +1108,11 @@ void cmu910_clk_bringup(void)
 void cmu910_clk_bringup_800m(void)
 {
 #if ((DDR_DATA_RATE_1600M == 1) || (DDR_DATA_RATE_2400M == 1) || (DDR_DATA_RATE_3200M == 1))
-    pll_en_full(800, 240, 25, 3);
+    pll_en_full(800, 891, 25, 3);
 #elif (DDR_DATA_RATE_2800M == 1)
-    pll_en_full(800, 240, 25, 1);
+    pll_en_full(800, 891, 25, 1);
 #elif (DDR_DATA_RATE_2666M == 1)
-    pll_en_full(800, 240, 25, 0);
+    pll_en_full(800, 891, 25, 0);
 #endif
 
    /* 1. E906 + 各子系统总线选源/分频（bringup 统一配置，main 不再重复调用） */
