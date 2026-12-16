@@ -9,6 +9,21 @@ config SOC_LSQSH_BUILD_OUTPUT_BRAM_BIN
     bool "SOC_LSQSH_BUILD_OUTPUT_BRAM_BIN"
     default y
 
+
+config BRAM_MERGE_IMAGE
+    bool "Merge boot_ram header with the zephyr flash image"
+    default y
+    help
+      Build the boot_ram header and merge it with the zephyr flash image.
+      When disabled, the boot_ram build and the merge are skipped.
+
+config BRAM_HEADER_BINARY
+    string "External boot_ram header binary"
+    default ""
+    help
+      Path to an external boot_ram_header.bin to merge with the zephyr flash
+      image. When empty, the boot_ram header is built with scons.
+
 config SOC_LSQSH_BUILD_OUTPUT_HEADER_BIN_ZSTD
     bool "SOC_LSQSH_BUILD_OUTPUT_HEADER_BIN_ZSTD"
     default y

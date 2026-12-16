@@ -609,11 +609,96 @@ if(CONFIG_SOC_LSRAPTOR_E906)
               -a ${CONFIG_FLASH_BASE_ADDRESS}
               -p 512
       DEPENDS ${PROJECT_BINARY_DIR}/${CONFIG_KERNEL_BIN_NAME}.bin
-              ${ZEPHYR_CURRENT_MODULE_DIR}/tools/qsh/header_merge_non_secure.py
+              ${ZEPHYR_CURRENT_MODULE_DIR}/tools/raptor/header_merge_non_secure.py
       COMMENT "Generating headed image ${RAPTOR_FLASH_BIN}"
       VERBATIM
     )
     add_custom_target(raptor_flash_bin ALL DEPENDS ${RAPTOR_FLASH_BIN})
-  endif()
+
+    set(RAPTOR_BOOTRAM_DIR ${ZEPHYR_CURRENT_MODULE_DIR}/bootloader/boot_ram/raptor)
+    # bram_layout.h is the single source of truth: both the merge offset and
+    # the boot_ram jump offset derive from it.
+    set(_BRAM_LAYOUT_H ${RAPTOR_BOOTRAM_DIR}/bram_layout.h)
+    set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${_BRAM_LAYOUT_H}")
+    file(STRINGS "${_BRAM_LAYOUT_H}" _BRAM_LAYOUT_DEFINE
+         REGEX "^#define[ ]+RAPTOR_SECONDARY_IMAGE_OFFSET[ ]+0x[0-9A-Fa-f]+")
+    if(NOT _BRAM_LAYOUT_DEFINE)
+      message(FATAL_ERROR "RAPTOR_SECONDARY_IMAGE_OFFSET not found in ${_BRAM_LAYOUT_H}")
+    endif()
+    string(REGEX REPLACE "^#define[ ]+RAPTOR_SECONDARY_IMAGE_OFFSET[ ]+" "" _BRAM_OFF_HEX "${_BRAM_LAYOUT_DEFINE}")
+    math(EXPR RAPTOR_ZEPHYR_OFF "${_BRAM_OFF_HEX}")
+    math(EXPR _BRAM_OFF_HEX "${RAPTOR_ZEPHYR_OFF}" OUTPUT_FORMAT HEXADECIMAL)
+
+    if(CONFIG_BRAM_MERGE_IMAGE)
+      # CONFIG_BRAM_HEADER_BINARY selects the boot_ram header source:
+      #   non-empty -> use the external header for the merge; no scons runs in ninja;
+      #   empty     -> build the header with scons as part of the ninja graph.
+      # Both paths declare the header file as a real dependency of the merge.
+      if(NOT "${CONFIG_BRAM_HEADER_BINARY}" STREQUAL "")
+        get_filename_component(_BRAM_HDR "${CONFIG_BRAM_HEADER_BINARY}" ABSOLUTE
+          BASE_DIR "${PROJECT_BINARY_DIR}")
+        message(STATUS "raptor boot_ram header (external): ${_BRAM_HDR}")
+      else()
+        find_program(SCONS_EXECUTABLE scons REQUIRED
+          HINTS $ENV{VIRTUAL_ENV}/bin $ENV{PYTHON_VENV_ZEPHYR_PATH}/bin)
+
+        get_filename_component(_BRAM_CC "${CMAKE_C_COMPILER}" ABSOLUTE)
+        execute_process(COMMAND "${_BRAM_CC}" --version
+          OUTPUT_VARIABLE _BRAM_CC_VERSION OUTPUT_STRIP_TRAILING_WHITESPACE ERROR_QUIET)
+        string(REGEX REPLACE "\n.*" "" _BRAM_CC_VERSION "${_BRAM_CC_VERSION}")
+
+        set(_BRAM_OUT ${PROJECT_BINARY_DIR}/LS_SDK/boot_ram_raptor)
+        set(_BRAM_CONFIG ${PROJECT_BINARY_DIR}/boot_ram_raptor.config)
+        string(CONCAT _BRAM_CONFIG_CONTENT
+          "CMAKE_C_COMPILER=${_BRAM_CC}\n"
+          "CMAKE_C_COMPILER_VERSION=${_BRAM_CC_VERSION}\n"
+          "PYTHON_EXECUTABLE=${PYTHON_EXECUTABLE}\n"
+          "SCONS_EXECUTABLE=${SCONS_EXECUTABLE}\n")
+        set(_BRAM_CONFIG_OLD "")
+        if(EXISTS "${_BRAM_CONFIG}")
+          file(READ "${_BRAM_CONFIG}" _BRAM_CONFIG_OLD)
+        endif()
+        if(NOT _BRAM_CONFIG_OLD STREQUAL _BRAM_CONFIG_CONTENT)
+          file(REMOVE_RECURSE "${_BRAM_OUT}")
+          file(WRITE "${_BRAM_CONFIG}" "${_BRAM_CONFIG_CONTENT}")
+        endif()
+
+        set(_BRAM_RAW_HDR ${_BRAM_OUT}/raptor/boot_ram_header.bin)
+        set(_BRAM_HDR ${PROJECT_BINARY_DIR}/LS_SDK/boot_ram_raptor.hdr)
+
+        add_custom_target(raptor_boot_ram ALL
+          COMMAND ${CMAKE_COMMAND} -E env
+                  "RAPTOR_CC=${_BRAM_CC}"
+                  ${SCONS_EXECUTABLE}
+                  ic=raptor
+                  OUTDIR=${_BRAM_OUT}
+                  PYTHON=${PYTHON_EXECUTABLE}
+          COMMAND ${CMAKE_COMMAND} -E copy_if_different "${_BRAM_RAW_HDR}" "${_BRAM_HDR}"
+          WORKING_DIRECTORY ${RAPTOR_BOOTRAM_DIR}
+          BYPRODUCTS ${_BRAM_HDR}
+          COMMENT "Building raptor boot_ram with scons"
+          VERBATIM)
+        message(STATUS "raptor boot_ram header (scons fallback): ${_BRAM_HDR}")
+      endif()
+      set(RAPTOR_BOOTRAM_BIN
+          ${PROJECT_BINARY_DIR}/${CONFIG_KERNEL_BIN_NAME}_flash_bram_${CONFIG_BOARD_TARGET_MODIFIED_2}.bin)
+      add_custom_command(
+        OUTPUT "${RAPTOR_BOOTRAM_BIN}"
+        COMMAND ${PYTHON_EXECUTABLE} ${ZEPHYR_CURRENT_MODULE_DIR}/tools/qsh/file_merge.py
+                -i "${_BRAM_HDR}"         -a 0
+                -i "${RAPTOR_FLASH_BIN}"  -a ${RAPTOR_ZEPHYR_OFF}
+                -o "${RAPTOR_BOOTRAM_BIN}"
+        DEPENDS "${_BRAM_HDR}" "${RAPTOR_FLASH_BIN}"
+                ${ZEPHYR_CURRENT_MODULE_DIR}/tools/qsh/file_merge.py
+        COMMENT "Merging boot_ram@0x0 + zephyr@offset ${_BRAM_OFF_HEX} -> ${RAPTOR_BOOTRAM_BIN}"
+        VERBATIM)
+
+      add_custom_target(raptor_flash_bram_bin ALL DEPENDS ${RAPTOR_BOOTRAM_BIN})
+      set_property(DIRECTORY APPEND PROPERTY
+                   ADDITIONAL_CLEAN_FILES ${PROJECT_BINARY_DIR}/LS_SDK)
+    else()
+      message(STATUS "raptor boot_ram image merge disabled")
+    endif()
   # riscv64-unknown-elf-objdump.exe -d -r -x  zephyr.elf > production.asm
+endif()
 endif()
