@@ -1,7 +1,14 @@
 import os
+import re
+import sys
 env = Environment(ENV = os.environ)
 env['SDK_ROOT'] = Dir('../../../')
 env['IC'] = 'raptor'
+env['OUTDIR'] = ARGUMENTS.get('OUTDIR', 'build')
+env['PYTHON'] = ARGUMENTS.get('PYTHON', sys.executable)
+if not os.path.isdir(env['OUTDIR']):
+    os.makedirs(env['OUTDIR'])
+env.SConsignFile(os.path.join(env['OUTDIR'], '.sconsign.dblite'))
 env.SConscript(env['SDK_ROOT'].File('soc/SConscript'),exports=['env'])
 src = [
     'boot_ram.c',
@@ -14,9 +21,24 @@ env['LINKSCRIPT'] = File(env.subst('$SDK_ROOT/bootloader/boot_ram/raptor/bram.ld
 target = env.image_build('boot_ram',src,inc,with_startup=False)
 env.Append(CPPDEFINES = ['BOOT_RAM=1','GLOBAL_OUTPUT_LVL=3'])
 env.Append(CCFLAGS = '-save-temps')
+env.Append(CCFLAGS = ARGUMENTS.get('flags', ''))
 env.Append(LINKFLAGS = ' -nostartfiles')
 env.AddPostAction(target,Action('$OBJDUMP -d -z -x $TARGET > ${TARGET.base}.asm'))
 env.AddPostAction(target,Action('$OBJCOPY -O ihex $TARGET ${TARGET.base}.hex'))
 env.AddPostAction(target,Action('$READELF -s $TARGET > ${TARGET.base}.defsym'))
 env.AddPostAction(target,Action('$OBJCOPY -O binary ${TARGET.base}.elf ${TARGET.base}.bin'))
-env.AddPostAction(target,Action('python $SDK_ROOT/tools/raptor/header_merge_non_secure.py -i ${TARGET.base}.bin -o ${TARGET.base}_header.bin -a 0x500000 -p 512'))
+layout_h = os.path.join(Dir('#').abspath, 'bram_layout.h')
+with open(layout_h, 'r') as layout_file:
+    layout_text = layout_file.read()
+
+
+def layout_value(name):
+    match = re.search(r'^#define\s+' + name + r'\s+(0x[0-9A-Fa-f]+|\d+)\b', layout_text, re.M)
+    if not match:
+        raise ValueError('%s not found in %s' % (name, layout_h))
+    return match.group(1)
+
+
+exec_addr = layout_value('RAPTOR_BOOT_RAM_EXEC_ADDR')
+header_pad = layout_value('RAPTOR_BOOT_RAM_HEADER_PAD')
+env.AddPostAction(target,Action('$PYTHON $SDK_ROOT/tools/raptor/header_merge_non_secure.py -i ${TARGET.base}.bin -o ${TARGET.base}_header.bin -a %s -p %s' % (exec_addr, header_pad)))
