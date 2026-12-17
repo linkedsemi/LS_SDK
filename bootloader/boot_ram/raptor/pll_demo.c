@@ -1118,8 +1118,8 @@ void cmu910_clk_bringup_800m(void)
    /* 1. E906 + 各子系统总线选源/分频（bringup 统一配置，main 不再重复调用） */
    e906_clk_cfg(3, 2, 2, 2, 2, 0, 0, 0, 0, 0); /* E906: ahb=3(clk_cpll_400m/400M) apb0~3=2(clk_bpll_333m/333M)；div=0/0/0/0(div=N=>/(N+1)，0=÷1) */
    pll_demo_ddr_sys_clk_cfg(3,2,0,0);           /* axi=3(400M)/apb=2(200M)，div=0/0 */
-   pll_demo_periph_sys_clk_cfg(3,2,3,3,0,0,1,1);/* axi=3(400M)/ahb=2(333M)/apb1=3/apb0=3(200M)，div=0/0/1/1 */
-   pll_demo_pipe_sys_clk_cfg(3,2,3,0,0,1);      /* axi=3(400M)/ahb=2(333M)/apb=3(200M)，div=0/0/1 */
+   pll_demo_periph_sys_clk_cfg(2,2,3,3,0,0,1,1);/* axi=2(BPLL 333M)/ahb=2(BPLL 333M)/apb1=3(CPLL 400M/2=200M)/apb0=3(CPLL 400M/2=200M)，div=0/0/1/1 */
+   pll_demo_pipe_sys_clk_cfg(3,2,3,0,0,0);      /* axi=3(CPLL 400M)/ahb=2(BPLL 333M)/apb=3(CPLL 400M)，div=0/0/0 */
    pll_demo_dig_top_sys_clk_cfg(3,3,3,0,3,3);   /* axi=3(400M)/apb0=3/apb1=3(100M)，div=0/3/3 */
 
    /* 2. C908 800M 选频（纯选频/分频，不含门控；须在 open_all_ip_clk 开门控之前完成） */
