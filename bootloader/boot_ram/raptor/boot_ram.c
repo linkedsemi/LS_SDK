@@ -12,6 +12,7 @@
 #include "common.h"
 #include "pll_demo.h"
 #include "ls_msp_uart.h"
+#include "bram_layout.h"
 
 #define LOG_DWUART  DWUART12
 
@@ -36,7 +37,6 @@
 #define SSI_FLASH_AWLEN             7u    /* 8 AXI beats per burst */
 #define SSI_FLASH_RX_RAMPLE_DELAY   0u
 
-#define SECONDARY_IMAGE_OFFSET      0x3000
 
 enum BOOT_START_FROM
 {
@@ -242,7 +242,7 @@ static uint32_t get_image_offset(uint8_t flow)
         while (1) ;
         break;
     }
-    return offset + SECONDARY_IMAGE_OFFSET;
+    return offset + RAPTOR_SECONDARY_IMAGE_OFFSET;
 }
 
 
