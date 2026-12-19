@@ -13,6 +13,8 @@
 #include "pll_demo.h"
 #include "ls_msp_uart.h"
 #include "bram_layout.h"
+#include "reg_sysc_awo.h"
+#include "reg_cpu1_sys.h"
 
 #define LOG_DWUART  DWUART12
 
@@ -37,6 +39,62 @@
 #define SSI_FLASH_AWLEN             7u    /* 8 AXI beats per burst */
 #define SSI_FLASH_RX_RAMPLE_DELAY   0u
 
+
+/*
+ * Pin function / input enable / drive strength for FWSPI and SPI0/1/2.
+ * SYSC_AWO_CFG has no pinctrl provider on this platform, so configure the
+ * registers directly here:
+ *   bank = port / 4, lane = port % 4, bit = lane * 8 + pin.
+ *   bank 5 (PU06/07)          -> FWSPI_DAT[2:3]          0x000000c0
+ *   bank 7 (PBB00..07)        -> FWSPI + SPI0/1 CS0      0x0000ff00
+ *   bank 3 (PN00..07/PO00..07/PP00..06) -> SPI0/1/2      0x7fffff00
+ */
+#define SPI_PIN_BANK5_MASK          0x000000c0u
+#define SPI_PIN_BANK7_MASK          0x0000ff00u
+#define SPI_PIN_BANK3_MASK          0x7fffff00u
+#define SPI_IE_BANK5_MASK           0x000000c0u /* PU06/07 FWSPI_DAT[2:3] */
+#define SPI_IE_BANK7_MASK           0x00003000u /* PBB04/05 FWSPI_DAT[0:1] */
+#define SPI_IE_BANK3_MASK           0x3c1e1e00u /* PN01..04/PO01..04/PP02..05 */
+
+static void spi_io_max_drive(uint32_t bank, uint32_t mask)
+{
+    SYSC_AWO_CFG->IO_DS0[bank] |= mask;
+    SYSC_AWO_CFG->IO_DS1[bank] |= mask;
+    SYSC_AWO_CFG->IO_DS2[bank] |= mask;
+    SYSC_AWO_CFG->IO_DS3[bank] |= mask;
+}
+
+static void spi_pin_init(void)
+{
+    SYSC_AWO_CFG->IO_FUNC1_EN[5] |= SPI_PIN_BANK5_MASK;
+    SYSC_AWO_CFG->IO_FUNC1_EN[7] |= SPI_PIN_BANK7_MASK;
+    SYSC_AWO_CFG->IO_FUNC1_EN[3] |= SPI_PIN_BANK3_MASK;
+
+    SYSC_AWO_CFG->IE[5] |= SPI_IE_BANK5_MASK;
+    SYSC_AWO_CFG->IE[7] |= SPI_IE_BANK7_MASK;
+    SYSC_AWO_CFG->IE[3] |= SPI_IE_BANK3_MASK;
+
+    /* Maximum drive needs all four DS0..DS3 bits (BootROM only sets DS3). */
+    spi_io_max_drive(5, SPI_PIN_BANK5_MASK);
+    spi_io_max_drive(7, SPI_PIN_BANK7_MASK);
+    spi_io_max_drive(3, SPI_PIN_BANK3_MASK);
+}
+
+static void spi_ss_in_init(void)
+{
+    /*
+     * Override the SSI master core's SS_IN_N input in CPU1_SYS_CFG.
+     * A low SS_IN_N is treated as master contention and transfers never
+     * start, so select the software value 1 (deasserted, hardware CS) for
+     * all controllers.  SPI2 has an extra mux: SOFT_SPI2_SS_IN_SEL bit2
+     * must select SOFT_SPI2_SS_IN_N instead of the pad.
+     */
+    CPU1_SYS_CFG->SOFT_FWSPI_SS_IN_N |= 1u;
+    CPU1_SYS_CFG->SOFT_SPI0_SS_IN_N |= 1u;
+    CPU1_SYS_CFG->SOFT_SPI1_SS_IN_N |= 1u;
+    CPU1_SYS_CFG->SOFT_SPI2_SS_IN_N |= 1u;
+    CPU1_SYS_CFG->SOFT_SPI2_SS_IN_SEL |= 0x4u;
+}
 
 enum BOOT_START_FROM
 {
@@ -157,10 +215,6 @@ static void init(struct boot_media_env *env,uint8_t flow, uint32_t base_offset)
     env->reg = REG_FWSPI_BASE;
     env->cs = (flow == BOOT_START_FROM_FLASH2) ? SLAVE2 : SLAVE1;
     env->base_offset = base_offset;
-    per_func1_enable(PU06); //dat2
-    per_func1_enable(PU07); //dat3
-    io_cfg_input(PU06);
-    io_cfg_input(PU07);
     ssi_flash_quad_read_init((void *)env->reg);
 }
 
@@ -317,6 +371,8 @@ static void boot_flow(bool ali_mode, bool secure_mode, uint8_t flow)
 void boot_ram_start()
 {
     __disable_irq();
+    spi_pin_init();
+    spi_ss_in_init();
     while(LOG_DWUART->USR & DWUART_BUSY_MASK);
     cmu910_clk_bringup_800m();
     REG_FIELD_WR(LOG_DWUART->LCR, DWUART_DLAB, 1);
