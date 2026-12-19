@@ -35,9 +35,9 @@
 #define SSI_FLASH_INST_LEN          2
 #define SSI_FLASH_ADDR_LEN          8
 #define SSI_FLASH_QUAD_READ_OPCODE  0x6c /* 1-1-4, 4-byte address */
-#define SSI_FLASH_BAUDR_SCKDV       10u    /* sclk = ssi_clk / (2 * SCKDV) */
+#define SSI_FLASH_BAUDR_SCKDV       2u    /* sclk = ssi_clk / (2 * SCKDV) */
 #define SSI_FLASH_AWLEN             7u    /* 8 AXI beats per burst */
-#define SSI_FLASH_RX_RAMPLE_DELAY   0u
+#define SSI_FLASH_RX_RAMPLE_DELAY   5u
 
 
 /*
@@ -159,7 +159,7 @@ void ssi_flash_quad_read_init(reg_axi_ssi_t *reg)
     reg->ddress_block.CTRLR0 = FIELD_BUILD(CTRLR0_TMOD, 2 /* RX only / SPI read */)
       | FIELD_BUILD(CTRLR0_SPI_FRF, 2 /* quad SPI frame format */) | FIELD_BUILD(CTRLR0_DFS, 7 );
 
-    reg->ddress_block.BAUDR = SSI_FLASH_BAUDR_SCKDV;
+    reg->ddress_block.BAUDR = SSI_FLASH_BAUDR_SCKDV<<1;
 
     reg->ddress_block.DMACR = FIELD_BUILD(DMACR_AINC, 1) | FIELD_BUILD(DMACR_IDMAE, 1 /* internal DMA enable */)
       | FIELD_BUILD(DMACR_ATW, 2 /* 4-byte AXI transfer width */);
@@ -371,10 +371,10 @@ static void boot_flow(bool ali_mode, bool secure_mode, uint8_t flow)
 void boot_ram_start()
 {
     __disable_irq();
-    spi_pin_init();
-    spi_ss_in_init();
     while(LOG_DWUART->USR & DWUART_BUSY_MASK);
     cmu910_clk_bringup_800m();
+    spi_pin_init();
+    spi_ss_in_init();
     REG_FIELD_WR(LOG_DWUART->LCR, DWUART_DLAB, 1);
     LOG_DWUART->DLF = 0;
     LOG_DWUART->RBR_THR_DLL = 108;
