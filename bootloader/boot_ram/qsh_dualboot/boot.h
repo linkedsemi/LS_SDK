@@ -119,6 +119,10 @@ void boot_flash_read(uint32_t offset, uint8_t * data, uint32_t length);
 void boot_set_otp_premission();
 void boot_otp_read(uint32_t offset, uint8_t *data, uint32_t length);
 
+/* Shared with the SBL UART4 recovery service. */
+bool boot_slot_image_valid(char slot);
+int boot_env_commit_slot(char slot);
+
 void boot_hash(enum BOOT_HASH_ALGO algo, uint8_t *data, uint32_t length, uint8_t *hash_val);
 void boot_sha256_flash(uint32_t offset, uint32_t length, uint8_t hash_val[HASH_SHA256_LENGTH]);
 void boot_sha384_flash(uint32_t offset, uint32_t length, uint8_t hash_val[HASH_SHA384_LENGTH]);
