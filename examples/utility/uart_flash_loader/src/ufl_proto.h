@@ -46,8 +46,8 @@
 
 /* SBL-integrated UART4 recovery service.  It uses the same wire framing and
  * raw/LZ4 transfer commands, with additional slot-aware commands. */
-#define UFL_SBL_LOADER_VERSION      0x00020000u
-#define UFL_SBL_LOADER_VERSION_STR  "0x00020000"
+#define UFL_SBL_LOADER_VERSION      0x00020004u
+#define UFL_SBL_LOADER_VERSION_STR  "0x00020004"
 
 /* ASCII "UFL1" on the wire -> 0x314C4655 little-endian */
 #define UFL_MAGIC           0x314C4655u
@@ -185,6 +185,7 @@ _Static_assert((UFL_ZSTD_WORKSPACE_SIZE + UFL_RING_SIZE + UFL_COMP_BUF_SIZE +
 #define UFL_T_SET_BAUD      0x08u
 #define UFL_T_TARGET        0x09u
 #define UFL_T_COMMIT        0x0Au
+#define UFL_T_LAYOUT        0x0Bu
 
 /* response types (loader -> host).  These are NOT "request type | 0x80":
  * DATA has two answers (RX ack and burn done) and END/ABORT use 0x86/0x89
@@ -201,6 +202,7 @@ _Static_assert((UFL_ZSTD_WORKSPACE_SIZE + UFL_RING_SIZE + UFL_COMP_BUF_SIZE +
 #define UFL_R_SET_BAUD      0x8Au
 #define UFL_R_TARGET        0x8Bu
 #define UFL_R_COMMIT        0x8Cu
+#define UFL_R_LAYOUT        0x8Du
 #define UFL_R_ERR           0x8Fu
 
 /* codecs and capability bits (the single loader offers all three codecs;
@@ -219,6 +221,15 @@ _Static_assert((UFL_ZSTD_WORKSPACE_SIZE + UFL_RING_SIZE + UFL_COMP_BUF_SIZE +
 #define UFL_CAP_SET_BAUD    0x10u
 /* SBL recovery service: TARGET + COMMIT with A/B range enforcement. */
 #define UFL_CAP_SLOT        0x20u
+/* SBL recovery service: FULL TARGET flashes the selected A/B slot
+ * app/CPU2/rofs span while preserving the SBL and boot environment. */
+#define UFL_CAP_FULL_IMAGE  0x40u
+/* SBL recovery service: omitted TARGET slot is resolved on the SBL using the
+ * current active-slot and validity state. */
+#define UFL_CAP_AUTO_SLOT   0x80u
+/* SBL recovery service: LAYOUT returns the exact app/rofs/CPU2 layout
+ * compiled into this SBL so the host does not duplicate flash addresses. */
+#define UFL_CAP_LAYOUT      0x100u
 
 /* status codes (first u32 of every response payload) */
 #define UFL_OK              0u
@@ -268,9 +279,25 @@ _Static_assert((UFL_ZSTD_WORKSPACE_SIZE + UFL_RING_SIZE + UFL_COMP_BUF_SIZE +
 #define UFL_SET_BAUD_REQ_LEN 4u
 /* SET_BAUD rsp: status u32, actual_baud u32, brr u32 (0/0 on error) */
 #define UFL_SET_BAUD_RSP_LEN 12u
-/* TARGET / COMMIT req: slot u32 (0 = A, 1 = B) */
+/* TARGET req: slot/target u32 (A/B/full/auto); COMMIT req: resolved target */
 #define UFL_TARGET_REQ_LEN   4u
+#define UFL_TARGET_RSP_LEN   8u   /* status u32, resolved target u32 */
 #define UFL_COMMIT_REQ_LEN   4u
+#define UFL_SLOT_A           0u
+#define UFL_SLOT_B           1u
+#define UFL_SLOT_FULL_A      2u
+#define UFL_SLOT_FULL_B      3u
+#define UFL_SLOT_AUTO        4u
+#define UFL_SLOT_FULL_AUTO   5u
+/* LAYOUT req: empty. */
+#define UFL_LAYOUT_REQ_LEN   0u
+/* LAYOUT rsp: status u32, flash_base u32,
+ *             app_a u32, app_b u32, app_size u32,
+ *             rofs_a u32, rofs_b u32, rofs_size u32,
+ *             cpu2_a u32, cpu2_b u32, cpu2_size u32.
+ * Addresses are absolute and come from boot_layout.h, the same table used
+ * for boot selection and START/VERIFY range checks. */
+#define UFL_LAYOUT_RSP_LEN   44u
 
 struct ufl_hdr {
     uint8_t type;

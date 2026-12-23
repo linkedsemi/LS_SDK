@@ -21,9 +21,6 @@
 
 #define UFL_STALL_TICKS 300000000u
 
-#define UFL_SLOT_A 0u
-#define UFL_SLOT_B 1u
-
 /* The two large transfer buffers live in low SRAM, free while SBL runs.
  * They intentionally have no binary image bytes (NOLOAD in bram.ld). */
 static uint8_t ufl_comp_buf[UFL_COMP_BUF_SIZE]
@@ -41,6 +38,7 @@ static int ufl_target_valid;
 static uint32_t ufl_target_slot;
 static int ufl_verify_app;
 static int ufl_verify_rofs;
+static int ufl_verify_cpu2;
 
 static int ufl_sess_active;
 static int ufl_sess_done;
@@ -97,15 +95,66 @@ static void send_u32_pair(uint8_t type, uint16_t seq, uint32_t a, uint32_t b)
     send_frame(type, seq, r, sizeof(r));
 }
 
+static int ufl_slot_is_full(uint32_t slot)
+{
+    return (slot == UFL_SLOT_FULL_A) || (slot == UFL_SLOT_FULL_B);
+}
+
+static uint32_t ufl_boot_slot(uint32_t slot)
+{
+    return ((slot == UFL_SLOT_B) || (slot == UFL_SLOT_FULL_B))
+               ? UFL_SLOT_B : UFL_SLOT_A;
+}
+
+static uint32_t ufl_auto_target_slot(int full)
+{
+    uint32_t slot = (sbl_active_slot == 'b') ? UFL_SLOT_B : UFL_SLOT_A;
+
+    /* Prefer the other slot when the current active slot is valid. If the
+     * active slot is invalid, overwriting it is the safe recovery path. */
+    if (sbl_active_valid) {
+        slot = (slot == UFL_SLOT_A) ? UFL_SLOT_B : UFL_SLOT_A;
+    }
+    if (full) {
+        return (slot == UFL_SLOT_B) ? UFL_SLOT_FULL_B : UFL_SLOT_FULL_A;
+    }
+    return slot;
+}
+
 static void ufl_slot_bases(uint32_t slot, uint32_t *app, uint32_t *rofs)
 {
-    if (slot == UFL_SLOT_B) {
+    if (ufl_boot_slot(slot) == UFL_SLOT_B) {
         *app = UFL_FLASH_BASE + BOOT_APP_B_OFFSET;
         *rofs = UFL_FLASH_BASE + BOOT_ROFS_B_OFFSET;
     } else {
         *app = UFL_FLASH_BASE + BOOT_APP_A_OFFSET;
         *rofs = UFL_FLASH_BASE + BOOT_ROFS_A_OFFSET;
     }
+}
+
+static uint32_t ufl_slot_cpu2_base(uint32_t slot)
+{
+    uint32_t app;
+    uint32_t rofs;
+
+    ufl_slot_bases(slot, &app, &rofs);
+    return app + BOOT_CPU2_OFFSET_IN_APP;
+}
+
+static char ufl_slot_char(uint32_t slot)
+{
+    if (slot == UFL_SLOT_FULL_A) {
+        return 'A';
+    }
+    if (slot == UFL_SLOT_FULL_B) {
+        return 'B';
+    }
+    return (slot == UFL_SLOT_B) ? 'b' : 'a';
+}
+
+static char ufl_boot_slot_char(uint32_t slot)
+{
+    return (ufl_boot_slot(slot) == UFL_SLOT_B) ? 'b' : 'a';
 }
 
 static int ufl_range_allowed(uint32_t addr, uint32_t size)
@@ -125,6 +174,22 @@ static int ufl_range_allowed(uint32_t addr, uint32_t size)
     rel = addr - UFL_FLASH_BASE;
     if ((size == 0u) || (padded > ufl_flash_size()) ||
         (rel > ufl_flash_size()) || (padded > ufl_flash_size() - rel)) {
+        return 0;
+    }
+
+    if (ufl_slot_is_full(ufl_target_slot)) {
+        uint32_t full_end;
+
+        ufl_slot_bases(ufl_target_slot, &app_base, &rofs_base);
+        app_off = app_base - UFL_FLASH_BASE;
+        full_end = (rofs_base - UFL_FLASH_BASE) + BOOT_ROFS_SIZE;
+
+        /* Full-image updates stay inside the selected slot's app/CPU2/rofs
+         * span and can never reach the SBL or boot environment partition. */
+        if ((rel >= app_off) && (rel < full_end) &&
+            (padded <= full_end - rel)) {
+            return 1;
+        }
         return 0;
     }
 
@@ -164,30 +229,73 @@ static void handle_hello(uint16_t seq, const uint8_t *pl, uint32_t len)
     ufl_put_le32(r + 12, UFL_CHUNK_RAW);
     ufl_put_le32(r + 16, UFL_ZSTD_CHUNK_COMP_MAX);
     ufl_put_le32(r + 20, UFL_CAP_RAW | UFL_CAP_LZ4 |
-                                UFL_CAP_SET_BAUD | UFL_CAP_SLOT);
+                                UFL_CAP_SET_BAUD | UFL_CAP_SLOT |
+                                UFL_CAP_FULL_IMAGE | UFL_CAP_AUTO_SLOT |
+                                UFL_CAP_LAYOUT);
     ufl_put_le32(r + 24, UFL_SBL_LOADER_VERSION);
     ufl_put_le32(r + 28, ufl_flash_ok ? ufl_flash_jedec() : 0);
     ufl_put_le32(r + 32, ufl_uart_rx_overruns());
     send_frame(UFL_R_HELLO, seq, r, sizeof(r));
 }
 
+static void handle_layout(uint16_t seq, uint32_t len)
+{
+    uint8_t r[UFL_LAYOUT_RSP_LEN];
+    uint32_t app_a;
+    uint32_t app_b;
+    uint32_t rofs_a;
+    uint32_t rofs_b;
+
+    if (len != UFL_LAYOUT_REQ_LEN) {
+        send_status(UFL_R_ERR, seq, UFL_ERR_ARG);
+        return;
+    }
+
+    ufl_slot_bases(UFL_SLOT_A, &app_a, &rofs_a);
+    ufl_slot_bases(UFL_SLOT_B, &app_b, &rofs_b);
+    ufl_put_le32(r + 0, UFL_OK);
+    ufl_put_le32(r + 4, UFL_FLASH_BASE);
+    ufl_put_le32(r + 8, app_a);
+    ufl_put_le32(r + 12, app_b);
+    ufl_put_le32(r + 16, BOOT_APP_SIZE);
+    ufl_put_le32(r + 20, rofs_a);
+    ufl_put_le32(r + 24, rofs_b);
+    ufl_put_le32(r + 28, BOOT_ROFS_SIZE);
+    ufl_put_le32(r + 32, ufl_slot_cpu2_base(UFL_SLOT_A));
+    ufl_put_le32(r + 36, ufl_slot_cpu2_base(UFL_SLOT_B));
+    ufl_put_le32(r + 40, BOOT_CPU2_SIZE);
+    send_frame(UFL_R_LAYOUT, seq, r, sizeof(r));
+}
+
 static void handle_target(uint16_t seq, const uint8_t *pl, uint32_t len)
 {
+    uint32_t requested;
     uint32_t slot;
     char target;
     uint32_t status = UFL_OK;
+    uint8_t r[UFL_TARGET_RSP_LEN];
 
     if (len != UFL_TARGET_REQ_LEN) {
-        send_status(UFL_R_TARGET, seq, UFL_ERR_ARG);
+        ufl_put_le32(r, UFL_ERR_ARG);
+        ufl_put_le32(r + 4, 0xFFFFFFFFu);
+        send_frame(UFL_R_TARGET, seq, r, sizeof(r));
         return;
     }
-    slot = ufl_get_le32(pl);
-    if ((slot != UFL_SLOT_A) && (slot != UFL_SLOT_B)) {
+    requested = ufl_get_le32(pl);
+    if (requested == UFL_SLOT_AUTO) {
+        slot = ufl_auto_target_slot(0);
+    } else if (requested == UFL_SLOT_FULL_AUTO) {
+        slot = ufl_auto_target_slot(1);
+    } else {
+        slot = requested;
+    }
+    if ((slot != UFL_SLOT_A) && (slot != UFL_SLOT_B) &&
+        (slot != UFL_SLOT_FULL_A) && (slot != UFL_SLOT_FULL_B)) {
         status = UFL_ERR_ARG;
     } else if (ufl_sess_active) {
         status = UFL_ERR_STATE;
     } else {
-        target = (slot == UFL_SLOT_B) ? 'b' : 'a';
+        target = ufl_boot_slot_char(slot);
         if ((target == sbl_active_slot) && sbl_active_valid) {
             status = UFL_ERR_ARG;
         } else {
@@ -195,11 +303,19 @@ static void handle_target(uint16_t seq, const uint8_t *pl, uint32_t len)
             ufl_target_valid = 1;
             ufl_verify_app = 0;
             ufl_verify_rofs = 0;
-        LOG_I("UART4 upgrade target slot %c (active %c)", target,
-                  sbl_active_slot);
+            ufl_verify_cpu2 = 0;
+            if (ufl_slot_is_full(slot)) {
+                LOG_I("UART4 upgrade target full slot %c (active %c)",
+                      target, sbl_active_slot);
+            } else {
+                LOG_I("UART4 upgrade target slot %c (active %c)", target,
+                      sbl_active_slot);
+            }
         }
     }
-    send_status(UFL_R_TARGET, seq, status);
+    ufl_put_le32(r, status);
+    ufl_put_le32(r + 4, (status == UFL_OK) ? ufl_target_slot : 0xFFFFFFFFu);
+    send_frame(UFL_R_TARGET, seq, r, sizeof(r));
 }
 
 static void handle_start(uint16_t seq, const uint8_t *pl, uint32_t len)
@@ -254,7 +370,7 @@ static void handle_start(uint16_t seq, const uint8_t *pl, uint32_t len)
     send_frame(UFL_R_START, seq, r, sizeof(r));
     if (status == UFL_OK) {
         LOG_I("UART4 START slot=%c addr=0x%x size=%u codec=%u",
-              (ufl_target_slot == UFL_SLOT_B) ? 'b' : 'a', addr, raw_size,
+              ufl_slot_char(ufl_target_slot), addr, raw_size,
               codec);
     }
 }
@@ -452,6 +568,10 @@ static void handle_verify(uint16_t seq, const uint8_t *pl, uint32_t len)
             (total == BOOT_ROFS_SIZE)) {
             ufl_verify_rofs = 1;
         }
+        if ((rel == (ufl_slot_cpu2_base(ufl_target_slot) - UFL_FLASH_BASE)) &&
+            (total > 0u) && (total <= BOOT_CPU2_SIZE)) {
+            ufl_verify_cpu2 = 1;
+        }
     }
 
     ufl_put_le32(r + 0, status);
@@ -485,7 +605,11 @@ static void handle_commit(uint16_t seq, const uint8_t *pl, uint32_t len)
         status = UFL_ERR_STATE;
     } else if (ufl_sess_active) {
         status = UFL_ERR_STATE;
-    } else if (!ufl_verify_app || !ufl_verify_rofs) {
+    } else if (ufl_slot_is_full(ufl_target_slot)) {
+        if (!ufl_verify_app || !ufl_verify_rofs) {
+            status = UFL_ERR_STATE;
+        }
+    } else if (!ufl_verify_app && !ufl_verify_rofs && !ufl_verify_cpu2) {
         status = UFL_ERR_STATE;
     } else if (!ufl_flash_ok) {
         status = UFL_ERR_FLASH;
@@ -509,13 +633,16 @@ static void handle_commit(uint16_t seq, const uint8_t *pl, uint32_t len)
     }
 
     if (status == UFL_OK) {
-        if (boot_env_commit_slot((slot == UFL_SLOT_B) ? 'b' : 'a') != 0) {
+        char boot_slot = ufl_boot_slot_char(slot);
+
+        if (boot_env_commit_slot(boot_slot) != 0) {
             status = UFL_ERR_FLASH;
         } else {
             ufl_verify_app = 0;
             ufl_verify_rofs = 0;
+            ufl_verify_cpu2 = 0;
             LOG_I("UART4 COMMIT slot=%c ok",
-                  (slot == UFL_SLOT_B) ? 'b' : 'a');
+                  boot_slot);
         }
     }
     send_status(UFL_R_COMMIT, seq, status);
@@ -570,6 +697,9 @@ static void handle_ctrl(uint8_t type, uint16_t seq, const uint8_t *pl,
     switch (type) {
     case UFL_T_HELLO:
         handle_hello(seq, pl, len);
+        break;
+    case UFL_T_LAYOUT:
+        handle_layout(seq, len);
         break;
     case UFL_T_TARGET:
         handle_target(seq, pl, len);
