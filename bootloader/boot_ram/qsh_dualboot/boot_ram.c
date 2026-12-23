@@ -2,6 +2,8 @@
 #include "otp_config.h"
 #include "boot_port.h"
 #include "boot.h"
+#include "boot_layout.h"
+#include "ufl_sbl.h"
 #include "log.h"
 #include <ctype.h>
 #include <stdio.h>
@@ -43,6 +45,7 @@ struct boot_env
      * confirms itself for the first time. */
     char dual_app_confirmed;   /* 0 when absent */
     uint32_t dual_app_try_count;
+    uint32_t uart_upgrade;
 };
 
 /* Consecutive boots of the active slot that did not confirm before the SBL
@@ -58,10 +61,38 @@ struct boot_env
  * Keep in sync with openbmc/phosphor-bmc-code-mgt/zephyr/fw_env.h; with an
  * erased environment these defaults must still boot slot A directly instead
  * of failing over to the legacy offset every time. */
-#define DEFAULT_APP_A_OFFSET 0x00010000
-#define DEFAULT_APP_B_OFFSET 0x01110000
+#define DEFAULT_APP_A_OFFSET BOOT_APP_A_OFFSET
+#define DEFAULT_APP_B_OFFSET BOOT_APP_B_OFFSET
 
 static char sbl_env_buf[BOOT_FLASH_SBL_ENV_SIZE];
+
+/* Complete default table, in the same key order as code-mgt's fw_env.c.  It
+ * is only needed when an empty/foreign env must be repaired by the UART
+ * recovery service before committing a new active slot. */
+static const char boot_env_defaults[] =
+    "dual_sec_active_image=a\r\n"
+    "dual_app_active_image=a\r\n"
+    "sbl_offset=0x00000000\r\n"
+    "sbl_size=0x0000e000\r\n"
+    "bootenv_offset=0x0000e000\r\n"
+    "bootenv_size=0x00002000\r\n"
+    "sec_a_partition_offset=0x00010000\r\n"
+    "sec_a_partition_size=0x00cf0000\r\n"
+    "app_a_partition_offset=0x00010000\r\n"
+    "app_a_partition_size=0x00cf0000\r\n"
+    "rofs_a_partition_offset=0x00d00000\r\n"
+    "rofs_a_partition_size=0x00200000\r\n"
+    "rwfs_offset=0x00f00000\r\n"
+    "rwfs_size=0x00210000\r\n"
+    "sec_b_partition_offset=0x01110000\r\n"
+    "sec_b_partition_size=0x00cf0000\r\n"
+    "app_b_partition_offset=0x01110000\r\n"
+    "app_b_partition_size=0x00cf0000\r\n"
+    "rofs_b_partition_offset=0x01e00000\r\n"
+    "rofs_b_partition_size=0x00200000\r\n"
+    "dual_app_confirmed=a\r\n"
+    "dual_app_try_count=0x00000000\r\n"
+    "uart_upgrade=0x00000000\r\n";
 
 /* Text length held in sbl_env_buf (excluding the terminating NUL) and whether
  * the partition actually looks like a key=value environment. Both are captured
@@ -130,6 +161,7 @@ static void parse_boot_env(const char *buf, size_t len, struct boot_env *env)
     env->app_b_partition_offset = DEFAULT_APP_B_OFFSET;
     env->dual_app_confirmed = 0;      /* absent -> main() treats it as "assume the target" */
     env->dual_app_try_count = 0;
+    env->uart_upgrade = 0;
 
     size_t i = 0;
     while (i < len) {
@@ -164,6 +196,8 @@ static void parse_boot_env(const char *buf, size_t len, struct boot_env *env)
                 env->dual_app_confirmed = val[0];
             } else if (0 == strcmp(key, "dual_app_try_count")) {
                 env->dual_app_try_count = env_hex(val);
+            } else if (0 == strcmp(key, "uart_upgrade")) {
+                env->uart_upgrade = env_hex(val);
             }
         }
 
@@ -400,6 +434,59 @@ static void boot_env_flush(void)
     }
 }
 
+static bool boot_env_ensure_ready(void)
+{
+    size_t n;
+
+    if (sbl_env_ready) {
+        return true;
+    }
+    n = strlen(boot_env_defaults);
+    if (n >= sizeof(sbl_env_buf)) {
+        return false;
+    }
+    memcpy(sbl_env_buf, boot_env_defaults, n + 1u);
+    sbl_env_len = n;
+    sbl_env_ready = true;
+    sbl_env_dirty = false;
+    return true;
+}
+
+int boot_env_commit_slot(char slot)
+{
+    char t[2];
+
+    if ((slot != 'a') && (slot != 'b')) {
+        return -1;
+    }
+    if (!boot_env_ensure_ready()) {
+        return -1;
+    }
+    t[0] = slot;
+    t[1] = '\0';
+    if (!boot_env_stage("dual_sec_active_image", t) ||
+        !boot_env_stage("dual_app_active_image", t) ||
+        !boot_env_stage("dual_app_try_count", "0x00000000") ||
+        !boot_env_stage("uart_upgrade", "0x00000000")) {
+        return -1;
+    }
+    if (!boot_env_store()) {
+        return -1;
+    }
+    sbl_env_dirty = false;
+    return 0;
+}
+
+static void boot_env_clear_uart_upgrade(void)
+{
+    if (!sbl_env_ready) {
+        return;
+    }
+    if (boot_env_stage("uart_upgrade", "0x00000000")) {
+        boot_env_flush();
+    }
+}
+
 void boot_flash_read(uint32_t offset, uint8_t *data, uint32_t length)
 {
     hal_flash_multi_io_read(offset, data, length);
@@ -413,6 +500,39 @@ void boot_otp_read(uint32_t offset, uint8_t *data, uint32_t length)
 uint32_t boot_crc32(uint8_t *data, uint32_t length)
 {
     return HAL_LSCRC_CRC_CALC(&CRC32_PARAM, data, length);
+}
+
+bool boot_slot_image_valid(char slot)
+{
+    imageHeader_t header;
+    uint32_t offset;
+    uint32_t crc;
+
+    if (slot == 'a') {
+        offset = g_boot_env.app_a_partition_offset;
+    } else if (slot == 'b') {
+        offset = g_boot_env.app_b_partition_offset;
+    } else {
+        return false;
+    }
+
+    boot_flash_read(offset, (uint8_t *)&header, sizeof(header));
+    if ((header.test_word[0] != TEST_WORD0) ||
+        (header.test_word[1] != TEST_WORD1)) {
+        return false;
+    }
+    crc = boot_crc32((uint8_t *)&header,
+                     sizeof(header) - sizeof(uint32_t));
+    if (crc != header.header_crc) {
+        return false;
+    }
+    if ((header.exe_addr != 0u) ||
+        (header.offset != sizeof(imageHeader_t)) ||
+        (header.length == 0u) ||
+        (header.length > (BOOT_APP_SIZE - header.offset))) {
+        return false;
+    }
+    return true;
 }
 
 /* Prepare the QSPI direct-read (XIP) path. The cache is deliberately NOT
@@ -580,6 +700,33 @@ int main()
     struct boot_env env;
     load_boot_env(&env);
     g_boot_env = env;
+
+    {
+        char active = env.dual_app_active_image;
+        bool a_valid;
+        bool b_valid;
+        bool active_valid;
+        bool other_valid;
+
+        if ((active != 'a') && (active != 'b')) {
+            active = 'a';
+        }
+        a_valid = boot_slot_image_valid('a');
+        b_valid = boot_slot_image_valid('b');
+        active_valid = (active == 'a') ? a_valid : b_valid;
+        other_valid = (active == 'a') ? b_valid : a_valid;
+
+        if ((env.uart_upgrade != 0u) || (!a_valid && !b_valid)) {
+            if (env.uart_upgrade != 0u) {
+                /* One-shot request: consume it before entering UART mode so
+                 * an aborted host session still returns to normal boot. */
+                boot_env_clear_uart_upgrade();
+            }
+            LOG_I("SBL: entering UART4 upgrade (request=%u active=%c valid=%u/%u)",
+                  env.uart_upgrade, active, active_valid, other_valid);
+            ufl_sbl_run(active, active_valid, other_valid);
+        }
+    }
 
     /* Boot the app slot selected by dual_app_active_image (code-mgt
          * flashes the OPPOSITE slot and flips the env before rebooting).

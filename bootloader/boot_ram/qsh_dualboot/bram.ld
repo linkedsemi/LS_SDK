@@ -38,6 +38,20 @@ SECTIONS
 		
 	} >RAM
 
+    /*
+     * UFL's 128 KiB RX ring, 33 KiB compressed buffer and 64 KiB output
+     * block are NOLOAD data used only in UART recovery mode.  Keep them in
+     * the low SRAM window so the SBL's 72 KiB high-SRAM region has room for
+     * the boot and protocol code.
+     */
+    .ufl_buf (NOLOAD) :
+    {
+        . = ALIGN(8);
+        __ufl_buf_start__ = .;
+        KEEP(*(.ufl_buf .ufl_buf.*))
+        __ufl_buf_end__ = .;
+    } >NEXT_RAM
+
 	PROVIDE(end = .);
 
 	/* __total_ram = ORIGIN(RAM) + LENGTH(RAM) + LENGTH(SHARE); */

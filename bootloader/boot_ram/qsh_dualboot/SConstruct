@@ -6,13 +6,20 @@ env.SConscript(env['SDK_ROOT'].File('soc/SConscript'),exports=['env'])
 src = [
     'boot_ram.c',
     'reset_handler.c',
+    'ufl_sbl.c',
+    'ufl_sbl_uart4.c',
+    '$SDK_ROOT/examples/utility/uart_flash_loader/src/ufl_proto.c',
+    '$SDK_ROOT/examples/utility/uart_flash_loader/src/ufl_crc32.c',
+    '$SDK_ROOT/examples/utility/uart_flash_loader/src/ufl_lz4.c',
+    '$SDK_ROOT/examples/utility/uart_flash_loader/src/ufl_flash.c',
 ]
 inc = [
-    './'
+    './',
+    '$SDK_ROOT/examples/utility/uart_flash_loader/src',
 ]
 env['LINKSCRIPT'] = File(env.subst('$SDK_ROOT/bootloader/boot_ram/qsh_dualboot/bram.ld'))
 target = env.image_build('boot_ram',src,inc,with_startup=False)
-env.Append(CPPDEFINES = ['BOOT_RAM=1','GLOBAL_OUTPUT_LVL=3'])
+env.Append(CPPDEFINES = ['BOOT_RAM=1','GLOBAL_OUTPUT_LVL=3','UFL_SBL_BUILD=1'])
 env.Append(CCFLAGS = '-save-temps')
 env.Append(LINKFLAGS = ' -nostartfiles')
 env.AddPostAction(target,Action('$OBJDUMP -d -z -x $TARGET > ${TARGET.base}.asm'))

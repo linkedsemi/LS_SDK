@@ -1,0 +1,141 @@
+import os
+import struct
+from SCons.Errors import UserError
+
+env = Environment(ENV=os.environ)
+# examples/utility/uart_flash_loader is 3 levels below the SDK root (same
+# depth as ram_test/coremark), so SDK_ROOT is modules/hal/linkedsemi
+env['SDK_ROOT'] = Dir('../../../')
+env.SConscript(env['SDK_ROOT'].File('soc/SConscript'), exports=['env'])
+
+if env['IC'] != 'qsh':
+    raise UserError('uart_flash_loader: only ic=qsh is supported '
+                    '(run: scons ic=qsh [release=1])')
+
+# SINGLE unified loader: raw + LZ4 + zstd in one image (uart_flash_loader*).
+# The old codec=lz4 / codec=zstd split (two separate images, round-11 and
+# earlier) was removed: the zstd decoder workspace, the 32 KiB chunk geometry
+# and the 128 KiB RX ring share the SRAM below the stack in one build, so
+# there is no codec selector any more.
+if 'codec' in ARGUMENTS:
+    raise UserError(
+        'uart_flash_loader: codec=%s is no longer supported - the loader is '
+        'a single image with raw + LZ4 + zstd (run: scons ic=qsh '
+        '[release=1])' % ARGUMENTS['codec'])
+release = str(ARGUMENTS.get('release', '0')).lower()
+if release not in ('0', '1', 'true', 'false', 'yes', 'no', ''):
+    raise UserError('uart_flash_loader: unknown release=%s - use release=1 '
+                    '(shipping image) or omit it' % release)
+release = release in ('1', 'true', 'yes')
+
+src = [
+    'src/main.c',
+    'src/ufl_uart.c',
+    'src/ufl_flash.c',
+    'src/ufl_proto.c',
+    'src/ufl_crc32.c',
+    'src/ufl_lz4.c',
+    'src/ufl_zstd.c',
+    # same zstd decoder sources / macros as the t-head_compress zstd backend
+    '../../../module/zstd/lib/common/xxhash.c',
+    '../../../module/zstd/lib/common/fse_decompress.c',
+    '../../../module/zstd/lib/common/entropy_common.c',
+    '../../../module/zstd/lib/common/error_private.c',
+    '../../../module/zstd/lib/common/zstd_common.c',
+    '../../../module/zstd/lib/decompress/zstd_decompress.c',
+    '../../../module/zstd/lib/decompress/zstd_decompress_block.c',
+    '../../../module/zstd/lib/decompress/huf_decompress.c',
+    '../../../module/zstd/lib/decompress/zstd_ddict.c',
+]
+inc = ['.', 'src', '../../../module/zstd/lib']
+
+env.Append(CPPDEFINES=['ZSTD_DECODER_INTERNAL_BUFFER=16384',
+                       'ZSTD_DISABLE_ASM'])
+# -O2 for the whole image (the SDK default is -Os, last -O wins; the decoder
+# is the CPU bound part): cross-check text ~70 KiB, still well inside the
+# 1,302,528 B SRAM budget (ufl_proto.h _Static_assert).
+env.Append(CCFLAGS=['-O2'])
+
+# release=1 builds the shipping image (uart_flash_loader_release*): NDEBUG,
+# ZSTD_STRIP_ERROR_STRINGS, no zstd error strings, ZSTD_NO_TRACE, no unwind
+# tables, error_private.c dropped and the debug sections of the linked ELF
+# stripped (the unstripped ELF is kept as <base>.debug.elf).
+name = 'uart_flash_loader'
+if release:
+    env.Append(CPPDEFINES=['NDEBUG', 'ZSTD_STRIP_ERROR_STRINGS',
+                           'DEBUGLEVEL=0', 'ZSTD_NO_TRACE',
+                           'ZSTD_LEGACY_SUPPORT=0'])
+    env.Append(CCFLAGS=['-fno-asynchronous-unwind-tables',
+                        '-fno-unwind-tables'])
+    # error_private.c only defines ERR_getErrorString(), which nothing
+    # references once the error strings are stripped
+    src.remove('../../../module/zstd/lib/common/error_private.c')
+    name = 'uart_flash_loader_release'
+
+env['LINKSCRIPT'] = File('link_script_qsh_loader.txt')
+target = env.image_build(name, src, inc)
+
+env.AddPostAction(target, Action('$OBJCOPY -O binary $TARGET ${TARGET.base}.bin'))
+env.AddPostAction(target, Action(
+    'python $SDK_ROOT/tools/qsh/header_merge_non_secure.py '
+    '-i ${TARGET.base}.bin -o ${TARGET.base}_flash.bin -a 0x10000000'))
+env.AddPostAction(target, Action('$OBJDUMP -h $TARGET'))
+
+
+def strip_release_elf(target, source, env):
+    """release build: keep the unstripped ELF as <base>.debug.elf and replace
+    <base>.elf with a --strip-debug copy (debug sections dropped, symbol
+    table kept).  Idempotent: a re-run on an already stripped ELF only
+    reports the sizes."""
+    import shutil
+    import subprocess
+    path = str(target[0])
+    base = os.path.splitext(path)[0]
+    dbg = base + '.debug.elf'
+    with open(path, 'rb') as f:
+        data = f.read()
+    unstripped = b'.debug_info' in data
+    if unstripped:
+        shutil.copy2(path, dbg)
+        tmp = base + '.strip.tmp'
+        subprocess.check_call([env.subst('$OBJCOPY'), '--strip-debug',
+                               path, tmp])
+        os.replace(tmp, path)
+    print('[uart_flash_loader] release ELF : %s (%d bytes%s)'
+          % (path, os.path.getsize(path),
+             ', debug stripped' if unstripped else ''))
+    if os.path.exists(dbg):
+        print('[uart_flash_loader] unstripped ELF : %s (%d bytes)'
+              % (dbg, os.path.getsize(dbg)))
+
+
+if release:
+    env.AddPostAction(target, Action(strip_release_elf, 'strip release ELF'))
+
+
+def report_sizes(target, source, env):
+    path = str(target[0])
+    base = os.path.splitext(path)[0]
+    raw = base + '.bin'
+    wrapped = base + '_flash.bin'
+    print('[uart_flash_loader] ELF   : %s (%d bytes)'
+          % (path, os.path.getsize(path)))
+    if os.path.exists(raw) and os.path.exists(wrapped):
+        rsz = os.path.getsize(raw)
+        wsz = os.path.getsize(wrapped)
+        print('[uart_flash_loader] payload .bin : %d bytes (0x%x)' % (rsz, rsz))
+        print('[uart_flash_loader] CKLink image : %s (%d bytes, burn at 0x8000000)'
+              % (wrapped, wsz))
+        with open(wrapped, 'rb') as f:
+            hdr = f.read(0x100)
+        words = struct.unpack_from('<5I', hdr, 0)
+        exe_addr = struct.unpack_from('<I', hdr, 0xf8)[0]
+        crc = struct.unpack_from('<I', hdr, 0xfc)[0]
+        print('[uart_flash_loader] header: magic=%08x/%08x offset=0x%x length=0x%x '
+              'version=%d exe_addr=0x%x hcrc=0x%08x'
+              % (words[0], words[1], words[2], words[3], words[4], exe_addr, crc))
+        if exe_addr != 0x10000000:
+            print('[uart_flash_loader] WARNING: exe_addr is not 0x10000000')
+
+
+env.AddPostAction(target, Action(report_sizes, 'print image sizes'))
