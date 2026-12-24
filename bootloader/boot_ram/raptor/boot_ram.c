@@ -10,7 +10,7 @@
 #include "ls_soc_gpio.h"
 #include "ls_hal_ssiv2.h"
 #include "common.h"
-#include "pll_demo.h"
+#include "soc_clk.h"
 #include "ls_msp_uart.h"
 #include "bram_layout.h"
 #include "reg_sysc_awo.h"

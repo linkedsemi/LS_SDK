@@ -1,7 +1,7 @@
 /*
- * pll_demo.c
+ * soc_clk.c
  * ==========
- * CMU910 SoC PLL 配置 demo —— 「基地址 + 偏移地址」寄存器访问实现。
+ * CMU910 SoC PLL 与系统时钟配置 —— 「基地址 + 偏移地址」寄存器访问实现。
  *
  * 所有分频参数（FRPD / REFDIV / FBDIV_INT / CLKDIV1 / CLKDIV2）逐条
  * 从原 driver/pll_div.c 移植，数值保持不变。
@@ -9,7 +9,7 @@
 
 #include <stddef.h>
 #include <stdint.h>
-#include "pll_demo.h"
+#include "soc_clk.h"
 
 /* ============================================================================
 
@@ -298,24 +298,9 @@ void pll_en_full(int apll_div_sel, int vpll_div_sel, int vpll_ref_clk_sel, int d
     (void)pll_wait_lock(PLL_DPLL_CTL0_OFFSET);
 }
 
-void pll_en(int apll_div_sel, int vpll_div_sel)
-{
-    pll_en_full(apll_div_sel, vpll_div_sel, 25, 0);
-}
-
 /* ============================================================================
- * e906 / c908 CPU 时钟配置 + 使能（base = CPU0_SYS_CFG_BASE）
+ * e906 / c908 CPU 时钟配置（base = CPU0_SYS_CFG_BASE）
  * ========================================================================== */
-
-/* 时钟门控写：把寄存器中的 CG 位设为 enable，保留 SW/DIV 位 */
-static void clk_cg_set(uint32_t reg_offset, uint32_t cg_mask, uint32_t enable)
-{
-    /* 只改目标 CG 位；其它位（SW/DIV 源选择/分频 + 其它 IP 门控）保持原样，
-     * 不关闭原本默认开着的 IP 时钟。 */
-    uint32_t reg = reg32_rd(CPU0_SYS_CFG_BASE, reg_offset);
-    reg = (reg & ~cg_mask) | (enable ? cg_mask : 0u);
-    reg32_wr(CPU0_SYS_CFG_BASE, reg_offset, reg);
-}
 
 /* ============================ e906 (cpu0) ============================ */
 void e906_clk_cfg(uint32_t ahb_src, uint32_t apb0_src, uint32_t apb1_src,
@@ -335,19 +320,6 @@ void e906_clk_cfg(uint32_t ahb_src, uint32_t apb0_src, uint32_t apb1_src,
     field32_wr(CPU0_SYS_CFG_BASE, CPU0_SYS_CFG_REG5_OFFSET, CLK_DIV_POS, CLK_DIV_MASK, apb3_div);
 }
 
-void e906_clk_enable(uint32_t enable1, uint32_t enable2, uint32_t enable3)
-{
-    /* 只开 e906 核 + 总线 + CPU0_SYS_CFG 自身 APB 时钟门控；其它 IP 门控保持默认（不关闭）
-     *   REG1 bit0=AHB 总线, bit18=CPUE906 核, bit19=CPUE906 debug
-     *   REG2 bit0=APB_SYS0 总线, bit12=CPU0_CFG_APB（访问 CPU0_SYS_CFG 寄存器必需，c908_boot 也要用）
-     *   REG3/4/5 bit0=APB_SYS1/2/3 总线 */
-    clk_cg_set(CPU0_SYS_CFG_REG1_OFFSET, 0x000C0001u, enable1);  /* AHB + CPUE906 + DEBUG */
-    clk_cg_set(CPU0_SYS_CFG_REG2_OFFSET, 0x00001001u, enable2);  /* APB_SYS0 + CPU0_CFG_APB */
-    clk_cg_set(CPU0_SYS_CFG_REG3_OFFSET, 0x00000001u, enable2);  /* APB_SYS1 总线 */
-    clk_cg_set(CPU0_SYS_CFG_REG4_OFFSET, 0x00000001u, enable3);  /* APB_SYS2 总线 */
-    clk_cg_set(CPU0_SYS_CFG_REG5_OFFSET, 0x00000001u, enable3);  /* APB_SYS3 总线 */
-}
-
 /* ============================ c908 (cpu1) ============================ */
 void c908_clk_cfg(uint32_t pll_src, uint32_t ahb_src, uint32_t apb_src,
                   uint32_t pll_div, uint32_t axi_div, uint32_t ahb_div, uint32_t apb_div)
@@ -364,96 +336,17 @@ void c908_clk_cfg(uint32_t pll_src, uint32_t ahb_src, uint32_t apb_src,
     field32_wr(CPU0_SYS_CFG_BASE, CPU1_SYS_CFG_REG3_OFFSET, CLK_DIV_POS, CLK_DIV_MASK, apb_div);
 }
 
-void c908_clk_enable(uint32_t enable1, uint32_t enable2)
-{
-    /* 只开 c908 核 + 总线 + DEBUG1 + CPU1_SYS_CFG 自身 APB 时钟门控；其它 IP 门控保持默认（不关闭）
-     *   REG1 bit0=AHB 总线, bit18=DEBUG1 AHB（c2uvm 通信，E906/c908 都要用）
-     *   REG2 bit0=PLL_CPU(核), bit14=AXI 总线
-     *   REG3 bit0=APB 总线, bit13=CPUC908 核, bit28=CPU1_CFG_APB（访问 CPU1_SYS_CFG 寄存器必需） */
-    clk_cg_set(CPU1_SYS_CFG_REG1_OFFSET, 0x00040001u, enable1);  /* AHB 总线 + DEBUG1 AHB */
-    clk_cg_set(CPU1_SYS_CFG_REG2_OFFSET, 0x00004001u, enable1);  /* PLL_CPU + AXI */
-    clk_cg_set(CPU1_SYS_CFG_REG3_OFFSET, 0x10002001u, enable2);  /* APB + CPUC908 + CPU1_CFG_APB */
-}
-
-/* ============================ c908 两种频率分配 demo ============================ */
-void c908_clk_1g(void)
-{
-    /* PLL 1000M / AXI 333M(=1000/3) / AHB 400M / APB 333M —— 与 all_sys_bus_clk_fast 一致 */
-    c908_clk_cfg(3, 3, 2, 0, 2, 0, 0);
-
-    /* config MEM ema2 */
-    reg32_wr(CPU1_SYS_CFG_BASE, CORE0_EMA0_OFFSET, 0x12492492u);
-    reg32_wr(CPU1_SYS_CFG_BASE, CORE0_EMA1_OFFSET, 0x12492492u);
-    reg32_wr(CPU1_SYS_CFG_BASE, CORE0_EMA2_OFFSET, 0x492u);
-    reg32_wr(CPU1_SYS_CFG_BASE, CORE1_EMA0_OFFSET, 0x12492492u);
-    reg32_wr(CPU1_SYS_CFG_BASE, CORE1_EMA1_OFFSET, 0x12492492u);
-    reg32_wr(CPU1_SYS_CFG_BASE, CORE1_EMA2_OFFSET, 0x492u);
-    reg32_wr(CPU1_SYS_CFG_BASE, CORE2_EMA0_OFFSET, 0x12492492u);
-    reg32_wr(CPU1_SYS_CFG_BASE, CORE2_EMA1_OFFSET, 0x12492492u);
-    reg32_wr(CPU1_SYS_CFG_BASE, CORE2_EMA2_OFFSET, 0x492u);
-    reg32_wr(CPU1_SYS_CFG_BASE, CORE3_EMA0_OFFSET, 0x12492492u);
-    reg32_wr(CPU1_SYS_CFG_BASE, CORE3_EMA1_OFFSET, 0x12492492u);
-    reg32_wr(CPU1_SYS_CFG_BASE, CORE3_EMA2_OFFSET, 0x492u);
-}
-
+/* ============================ c908 800M 时钟配置 ============================ */
 void c908_clk_800m(void)
 {
     /* PLL 800M / AXI 400M(=800/2) / AHB 400M / APB 333M */
     c908_clk_cfg(2, 3, 2, 0, 1, 0, 0);
 }
 
-void c908_800m_demo(void) { c908_clk_800m(); c908_clk_enable(1, 1); }
-void c908_1g_demo(void)   { c908_clk_1g();   c908_clk_enable(1, 1); }
-
-/* ============================================================================
- * c908 复位释放 + 启动（等价 sys_drv.c 的 c908_boot，去掉 c2uvm_prnt 打印）
- * 注意：必须先配好时钟、打开门控，再释放复位。
- * weak：与 SDK sys_drv.c 的同名 c908_boot 共存时让位。
- * ========================================================================== */
-   __attribute__((weak)) void c908_boot(uint32_t boot_type)
-   {
-    /* STEP0_0: boot addr + PLIC addr */
-    if (boot_type == BOOT_AXI_SRAM) {
-        reg32_wr(CPU0_SYS_CFG_BASE, CPU_SYS_SOFT_CORE0_RVBA_L_OFFSET, 0xB0000000u);
-    } else if (boot_type == BOOT_DDR) {
-        reg32_wr(CPU0_SYS_CFG_BASE, CPU_SYS_SOFT_CORE0_RVBA_L_OFFSET, 0xC0000000u);
-    }
-    /* PLIC addr 0x40_0000_0000 */
-    reg32_wr(CPU0_SYS_CFG_BASE, CPU_SYS_SOFT_APB_BASE_L_OFFSET, 0x0u);
-    reg32_wr(CPU0_SYS_CFG_BASE, CPU_SYS_SOFT_APB_BASE_H_OFFSET, 0x40u);
-
-    /* STEP0_1: axi_rst_n release (bit0) */
-    reg32_wr(CPU0_SYS_CFG_BASE, CPU1_SYS_CRG_CPU1_SYS_PLL_CPU_CLK_TOP_RST_N_REG0_OFFSET,
-             reg32_rd(CPU0_SYS_CFG_BASE, CPU1_SYS_CRG_CPU1_SYS_PLL_CPU_CLK_TOP_RST_N_REG0_OFFSET) | (1u << 0));
-
-    /* STEP0_2: open axi_sram1 clk（CPU1_SYS_CFG 空间 DDR_SYS_CFG_REG2） */
-    field32_wr(CPU1_SYS_CFG_BASE, DDR_SYS_CFG_REG2_OFFSET,
-               DDR_SYS_AXI_SRAM_CG_POS, DDR_SYS_AXI_SRAM_CG_MASK, 1u);
-
-    /* STEP4: PIC clk（400M）+ pic_rst_n release (bit0) */
-    field32_wr(CPU0_SYS_CFG_BASE, CPU1_SYS_PIC_CLK_REG0_OFFSET, PIC_CLK_DEGLITCH_SW2_POS, PIC_CLK_DEGLITCH_SW2_MASK, 0x2u);
-    field32_wr(CPU0_SYS_CFG_BASE, CPU1_SYS_PIC_CLK_REG0_OFFSET, PIC_CLK_DIV_POS,          PIC_CLK_DIV_MASK,          0x0u);
-    field32_wr(CPU0_SYS_CFG_BASE, CPU1_SYS_PIC_CLK_REG0_OFFSET, PIC_CLK_REG0_POS,         PIC_CLK_REG0_MASK,         0x1u);
-    reg32_wr(CPU0_SYS_CFG_BASE, CPU1_SYS_CRG_PIC_CLK_TOP_RST_N_REG0_OFFSET,
-             reg32_rd(CPU0_SYS_CFG_BASE, CPU1_SYS_CRG_PIC_CLK_TOP_RST_N_REG0_OFFSET) | (1u << 0));
-
-    /* STEP5: devif clk（C908_CACHE_APB）+ devif_rst_n release (bit18) */
-    field32_wr(CPU0_SYS_CFG_BASE, CPU1_SYS_CFG_REG3_OFFSET, CPU1_C908_CACHE_APB_CG_POS, CPU1_C908_CACHE_APB_CG_MASK, 1u);
-    reg32_wr(CPU0_SYS_CFG_BASE, CPU1_SYS_CRG_CPU1_SYS_APB_CLK_TOP_RST_N_REG0_OFFSET,
-             reg32_rd(CPU0_SYS_CFG_BASE, CPU1_SYS_CRG_CPU1_SYS_APB_CLK_TOP_RST_N_REG0_OFFSET) | (1u << 18));
-
-    /* STEP6: pad rst_n (bit0) + core0 rst_n (bit1) */
-    reg32_wr(CPU0_SYS_CFG_BASE, IP_SOFT_RST_N_REG0_OFFSET,
-             reg32_rd(CPU0_SYS_CFG_BASE, IP_SOFT_RST_N_REG0_OFFSET) | (1u << 0));
-    reg32_wr(CPU0_SYS_CFG_BASE, IP_SOFT_RST_N_REG0_OFFSET,
-             reg32_rd(CPU0_SYS_CFG_BASE, IP_SOFT_RST_N_REG0_OFFSET) | (1u << 1));
-    /* CORE1~3 复位释放见 c908_boot_4pc()，此处按原 c908_boot() 仅释放 core0 */
-}
-
 /* ============================================================================
 
  * 依赖内联：以下函数原位于 driver/sys_drv.c 与各子系统 driver，
- * 为让软件仅凭 pll_demo.c/.h 即可链接 cmu910_clk_bringup_800m_lock()，
+ * 为让软件仅凭 soc_clk.c/.h 即可链接 cmu910_clk_bringup_800m_lock()，
  * 将其实现原样复制于此，全部改为 static 并加 pll_demo_ 前缀，
  * 寄存器写 / 位域 / 数值 / 执行顺序与源实现逐条一致，原注释保留。
  * 来源：
@@ -612,96 +505,103 @@ static void pll_demo_ip_clk_source_cfg(void)
  */
 static void pll_demo_ip_clk_gate_cfg(void)
 {
+    uint32_t mask;
+
     /* ---- CPU0_SYS_CFG_REG1：AHB 域 IP 门控（21 位，bit0~20） ---- */
-    REG_FIELD_WR(CPU0_SYS_CFG -> CPU0_SYS_CFG_REG1, CPU0_SYS_AHB_CLK_CLK_CG0_0,              0x1);
-    REG_FIELD_WR(CPU0_SYS_CFG -> CPU0_SYS_CFG_REG1, CPU0_SYS_DMA0_AHB_CLK_CLK_CG0_1,         0x1);
-    REG_FIELD_WR(CPU0_SYS_CFG -> CPU0_SYS_CFG_REG1, CPU0_SYS_ROM_AHB_CLK_CLK_CG0_2,          0x1);
-    REG_FIELD_WR(CPU0_SYS_CFG -> CPU0_SYS_CFG_REG1, CPU0_SYS_SRAM0_AHB_CLK_CLK_CG0_3,        0x1);
-    REG_FIELD_WR(CPU0_SYS_CFG -> CPU0_SYS_CFG_REG1, CPU0_SYS_PTEST_AHB_CLK_CLK_CG0_4,        0x1);
-    REG_FIELD_WR(CPU0_SYS_CFG -> CPU0_SYS_CFG_REG1, CPU0_SYS_ESPI0_AHB_CLK_CLK_CG0_5,        0x1);
-    REG_FIELD_WR(CPU0_SYS_CFG -> CPU0_SYS_CFG_REG1, CPU0_SYS_ESPI1_AHB_CLK_CLK_CG0_6,        0x1);
-    REG_FIELD_WR(CPU0_SYS_CFG -> CPU0_SYS_CFG_REG1, CPU0_SYS_CPUE906_AHB_CLK_CLK_CG0_7,      0x1);
-    REG_FIELD_WR(CPU0_SYS_CFG -> CPU0_SYS_CFG_REG1, CPU0_SYS_CPUE906_AHB_DEBUG_CLK_CLK_CG0_8,0x1);
-    REG_FIELD_WR(CPU0_SYS_CFG -> CPU0_SYS_CFG_REG1, CPU0_SYS_LPC0_AHB_CLK_CLK_CG0_9,         0x1);
-    REG_FIELD_WR(CPU0_SYS_CFG -> CPU0_SYS_CFG_REG1, CPU0_SYS_LPC1_AHB_CLK_CLK_CG0_10,        0x1);
-    REG_FIELD_WR(CPU0_SYS_CFG -> CPU0_SYS_CFG_REG1, CPU0_SYS_LTPI0_HPM_AHB_CLK_CLK_CG0_11,   0x1);
-    REG_FIELD_WR(CPU0_SYS_CFG -> CPU0_SYS_CFG_REG1, CPU0_SYS_LTPI1_HPM_AHB_CLK_CLK_CG0_12,   0x1);
-    REG_FIELD_WR(CPU0_SYS_CFG -> CPU0_SYS_CFG_REG1, CPU0_SYS_SRAM2_AHB_CLK_CLK_CG0_13,       0x1);
-    REG_FIELD_WR(CPU0_SYS_CFG -> CPU0_SYS_CFG_REG1, CPU0_SYS_SHA512_AHB_CLK_CLK_CG0_14,      0x1);
-    REG_FIELD_WR(CPU0_SYS_CFG -> CPU0_SYS_CFG_REG1, CPU0_SYS_SHA256_AHB_CLK_CLK_CG0_15,      0x1);
-    REG_FIELD_WR(CPU0_SYS_CFG -> CPU0_SYS_CFG_REG1, CPU0_SYS_OTFAD_AES_AHB_CLK_CLK_CG0_16,   0x1);
-    REG_FIELD_WR(CPU0_SYS_CFG -> CPU0_SYS_CFG_REG1, CPU0_SYS_NIST_TRNG_AHB_CLK_CLK_CG0_17,   0x1); /* NIST_TRNG 单次置 1 */
-    REG_FIELD_WR(CPU0_SYS_CFG -> CPU0_SYS_CFG_REG1, CPU0_SYS_OTBN_AHB_CLK_CLK_CG0_18,        0x1);
-    REG_FIELD_WR(CPU0_SYS_CFG -> CPU0_SYS_CFG_REG1, CPU0_SYS_OTP_AHB_CLK_CLK_CG0_19,         0x1);
-    REG_FIELD_WR(CPU0_SYS_CFG -> CPU0_SYS_CFG_REG1, CPU0_SYS_SD_AHB_CLK_CLK_CG0_20,          0x1);
+    mask = CPU0_SYS_AHB_CLK_CLK_CG0_0_MASK |
+           CPU0_SYS_DMA0_AHB_CLK_CLK_CG0_1_MASK |
+           CPU0_SYS_ROM_AHB_CLK_CLK_CG0_2_MASK |
+           CPU0_SYS_SRAM0_AHB_CLK_CLK_CG0_3_MASK |
+           CPU0_SYS_PTEST_AHB_CLK_CLK_CG0_4_MASK |
+           CPU0_SYS_ESPI0_AHB_CLK_CLK_CG0_5_MASK |
+           CPU0_SYS_ESPI1_AHB_CLK_CLK_CG0_6_MASK |
+           CPU0_SYS_CPUE906_AHB_CLK_CLK_CG0_7_MASK |
+           CPU0_SYS_CPUE906_AHB_DEBUG_CLK_CLK_CG0_8_MASK |
+           CPU0_SYS_LPC0_AHB_CLK_CLK_CG0_9_MASK |
+           CPU0_SYS_LPC1_AHB_CLK_CLK_CG0_10_MASK |
+           CPU0_SYS_LTPI0_HPM_AHB_CLK_CLK_CG0_11_MASK |
+           CPU0_SYS_LTPI1_HPM_AHB_CLK_CLK_CG0_12_MASK |
+           CPU0_SYS_SRAM2_AHB_CLK_CLK_CG0_13_MASK |
+           CPU0_SYS_SHA512_AHB_CLK_CLK_CG0_14_MASK |
+           CPU0_SYS_SHA256_AHB_CLK_CLK_CG0_15_MASK |
+           CPU0_SYS_OTFAD_AES_AHB_CLK_CLK_CG0_16_MASK |
+           CPU0_SYS_NIST_TRNG_AHB_CLK_CLK_CG0_17_MASK |
+           CPU0_SYS_OTBN_AHB_CLK_CLK_CG0_18_MASK |
+           CPU0_SYS_OTP_AHB_CLK_CLK_CG0_19_MASK |
+           CPU0_SYS_SD_AHB_CLK_CLK_CG0_20_MASK;
+    MODIFY_REG(CPU0_SYS_CFG -> CPU0_SYS_CFG_REG1, mask, mask);
 
     /* ---- CPU0_SYS_CFG_REG2：APB_SYS0 域 IP 门控（17 位） ---- */
-    REG_FIELD_WR(CPU0_SYS_CFG -> CPU0_SYS_CFG_REG2, CPU0_SYS_APB_SYS0_CLK_CLK_CG0_0,      0x1);
-    REG_FIELD_WR(CPU0_SYS_CFG -> CPU0_SYS_CFG_REG2, CPU0_SYS_CPU0_CFG_APB_CLK_CLK_CG0_1,  0x1);
-    REG_FIELD_WR(CPU0_SYS_CFG -> CPU0_SYS_CFG_REG2, CPU0_SYS_WDT0_APB_CLK_CLK_CG0_2,      0x1);
-    REG_FIELD_WR(CPU0_SYS_CFG -> CPU0_SYS_CFG_REG2, CPU0_SYS_PECI0_APB_CLK_CLK_CG0_3,     0x1);
-    REG_FIELD_WR(CPU0_SYS_CFG -> CPU0_SYS_CFG_REG2, CPU0_SYS_OTBN_OTP_APB_CLK_CLK_CG0_4,  0x1);
-    REG_FIELD_WR(CPU0_SYS_CFG -> CPU0_SYS_CFG_REG2, CPU0_SYS_I3C0_APB_CLK_CLK_CG0_5,      0x1);
-    REG_FIELD_WR(CPU0_SYS_CFG -> CPU0_SYS_CFG_REG2, CPU0_SYS_I3C1_APB_CLK_CLK_CG0_6,      0x1);
-    REG_FIELD_WR(CPU0_SYS_CFG -> CPU0_SYS_CFG_REG2, CPU0_SYS_I3C2_APB_CLK_CLK_CG0_7,      0x1);
-    REG_FIELD_WR(CPU0_SYS_CFG -> CPU0_SYS_CFG_REG2, CPU0_SYS_I3C3_APB_CLK_CLK_CG0_8,      0x1);
-    REG_FIELD_WR(CPU0_SYS_CFG -> CPU0_SYS_CFG_REG2, CPU0_SYS_I3C4_APB_CLK_CLK_CG0_9,      0x1);
-    REG_FIELD_WR(CPU0_SYS_CFG -> CPU0_SYS_CFG_REG2, CPU0_SYS_I3C5_APB_CLK_CLK_CG0_10,     0x1);
-    REG_FIELD_WR(CPU0_SYS_CFG -> CPU0_SYS_CFG_REG2, CPU0_SYS_I3C6_APB_CLK_CLK_CG0_11,     0x1);
-    REG_FIELD_WR(CPU0_SYS_CFG -> CPU0_SYS_CFG_REG2, CPU0_SYS_I3C7_APB_CLK_CLK_CG0_12,     0x1);
-    REG_FIELD_WR(CPU0_SYS_CFG -> CPU0_SYS_CFG_REG2, CPU0_SYS_JTAGM0_APB_CLK_CLK_CG0_13,   0x1);
-    REG_FIELD_WR(CPU0_SYS_CFG -> CPU0_SYS_CFG_REG2, CPU0_SYS_LTPI0_APB_CLK_CLK_CG0_14,    0x1);
-    REG_FIELD_WR(CPU0_SYS_CFG -> CPU0_SYS_CFG_REG2, CPU0_SYS_PECI1_APB_CLK_CLK_CG0_15,    0x1);
-    REG_FIELD_WR(CPU0_SYS_CFG -> CPU0_SYS_CFG_REG2, CPU0_SYS_OTBN_EDN_APB_CLK_CLK_CG0_16, 0x1);
+    mask = CPU0_SYS_APB_SYS0_CLK_CLK_CG0_0_MASK |
+           CPU0_SYS_CPU0_CFG_APB_CLK_CLK_CG0_1_MASK |
+           CPU0_SYS_WDT0_APB_CLK_CLK_CG0_2_MASK |
+           CPU0_SYS_PECI0_APB_CLK_CLK_CG0_3_MASK |
+           CPU0_SYS_OTBN_OTP_APB_CLK_CLK_CG0_4_MASK |
+           CPU0_SYS_I3C0_APB_CLK_CLK_CG0_5_MASK |
+           CPU0_SYS_I3C1_APB_CLK_CLK_CG0_6_MASK |
+           CPU0_SYS_I3C2_APB_CLK_CLK_CG0_7_MASK |
+           CPU0_SYS_I3C3_APB_CLK_CLK_CG0_8_MASK |
+           CPU0_SYS_I3C4_APB_CLK_CLK_CG0_9_MASK |
+           CPU0_SYS_I3C5_APB_CLK_CLK_CG0_10_MASK |
+           CPU0_SYS_I3C6_APB_CLK_CLK_CG0_11_MASK |
+           CPU0_SYS_I3C7_APB_CLK_CLK_CG0_12_MASK |
+           CPU0_SYS_JTAGM0_APB_CLK_CLK_CG0_13_MASK |
+           CPU0_SYS_LTPI0_APB_CLK_CLK_CG0_14_MASK |
+           CPU0_SYS_PECI1_APB_CLK_CLK_CG0_15_MASK |
+           CPU0_SYS_OTBN_EDN_APB_CLK_CLK_CG0_16_MASK;
+    MODIFY_REG(CPU0_SYS_CFG -> CPU0_SYS_CFG_REG2, mask, mask);
 
     /* ---- CPU0_SYS_CFG_REG3：APB_SYS1 域 IP 门控（16 位） ---- */
-    REG_FIELD_WR(CPU0_SYS_CFG -> CPU0_SYS_CFG_REG3, CPU0_SYS_APB_SYS1_CLK_CLK_CG0_0,        0x1);
-    REG_FIELD_WR(CPU0_SYS_CFG -> CPU0_SYS_CFG_REG3, CPU0_SYS_LTPI1_APB_CLK_CLK_CG0_1,       0x1);
-    REG_FIELD_WR(CPU0_SYS_CFG -> CPU0_SYS_CFG_REG3, CPU0_SYS_I3C8_APB_CLK_CLK_CG0_2,        0x1);
-    REG_FIELD_WR(CPU0_SYS_CFG -> CPU0_SYS_CFG_REG3, CPU0_SYS_I3C9_APB_CLK_CLK_CG0_3,        0x1);
-    REG_FIELD_WR(CPU0_SYS_CFG -> CPU0_SYS_CFG_REG3, CPU0_SYS_I3C10_APB_CLK_CLK_CG0_4,       0x1);
-    REG_FIELD_WR(CPU0_SYS_CFG -> CPU0_SYS_CFG_REG3, CPU0_SYS_I3C11_APB_CLK_CLK_CG0_5,       0x1);
-    REG_FIELD_WR(CPU0_SYS_CFG -> CPU0_SYS_CFG_REG3, CPU0_SYS_I3C12_APB_CLK_CLK_CG0_6,       0x1);
-    REG_FIELD_WR(CPU0_SYS_CFG -> CPU0_SYS_CFG_REG3, CPU0_SYS_I3C13_APB_CLK_CLK_CG0_7,       0x1);
-    REG_FIELD_WR(CPU0_SYS_CFG -> CPU0_SYS_CFG_REG3, CPU0_SYS_I3C14_APB_CLK_CLK_CG0_8,       0x1);
-    REG_FIELD_WR(CPU0_SYS_CFG -> CPU0_SYS_CFG_REG3, CPU0_SYS_I3C15_APB_CLK_CLK_CG0_9,       0x1);
-    REG_FIELD_WR(CPU0_SYS_CFG -> CPU0_SYS_CFG_REG3, CPU0_SYS_I2C12_APB_CLK_CLK_CG0_10,      0x1);
-    REG_FIELD_WR(CPU0_SYS_CFG -> CPU0_SYS_CFG_REG3, CPU0_SYS_I2C13_APB_CLK_CLK_CG0_11,      0x1);
-    REG_FIELD_WR(CPU0_SYS_CFG -> CPU0_SYS_CFG_REG3, CPU0_SYS_I2C14_APB_CLK_CLK_CG0_12,      0x1);
-    REG_FIELD_WR(CPU0_SYS_CFG -> CPU0_SYS_CFG_REG3, CPU0_SYS_I2C15_APB_CLK_CLK_CG0_13,      0x1);
-    REG_FIELD_WR(CPU0_SYS_CFG -> CPU0_SYS_CFG_REG3, CPU0_SYS_SGPIO_MST0_APB_CLK_CLK_CG0_14, 0x1);
-    REG_FIELD_WR(CPU0_SYS_CFG -> CPU0_SYS_CFG_REG3, CPU0_SYS_SGPIO_MST1_APB_CLK_CLK_CG0_15, 0x1);
+    mask = CPU0_SYS_APB_SYS1_CLK_CLK_CG0_0_MASK |
+           CPU0_SYS_LTPI1_APB_CLK_CLK_CG0_1_MASK |
+           CPU0_SYS_I3C8_APB_CLK_CLK_CG0_2_MASK |
+           CPU0_SYS_I3C9_APB_CLK_CLK_CG0_3_MASK |
+           CPU0_SYS_I3C10_APB_CLK_CLK_CG0_4_MASK |
+           CPU0_SYS_I3C11_APB_CLK_CLK_CG0_5_MASK |
+           CPU0_SYS_I3C12_APB_CLK_CLK_CG0_6_MASK |
+           CPU0_SYS_I3C13_APB_CLK_CLK_CG0_7_MASK |
+           CPU0_SYS_I3C14_APB_CLK_CLK_CG0_8_MASK |
+           CPU0_SYS_I3C15_APB_CLK_CLK_CG0_9_MASK |
+           CPU0_SYS_I2C12_APB_CLK_CLK_CG0_10_MASK |
+           CPU0_SYS_I2C13_APB_CLK_CLK_CG0_11_MASK |
+           CPU0_SYS_I2C14_APB_CLK_CLK_CG0_12_MASK |
+           CPU0_SYS_I2C15_APB_CLK_CLK_CG0_13_MASK |
+           CPU0_SYS_SGPIO_MST0_APB_CLK_CLK_CG0_14_MASK |
+           CPU0_SYS_SGPIO_MST1_APB_CLK_CLK_CG0_15_MASK;
+    MODIFY_REG(CPU0_SYS_CFG -> CPU0_SYS_CFG_REG3, mask, mask);
 
     /* ---- CPU0_SYS_CFG_REG4：APB_SYS2 域 IP 门控（10 位） ---- */
-    REG_FIELD_WR(CPU0_SYS_CFG -> CPU0_SYS_CFG_REG4, CPU0_SYS_APB_SYS2_CLK_CLK_CG0_0,       0x1);
-    REG_FIELD_WR(CPU0_SYS_CFG -> CPU0_SYS_CFG_REG4, CPU0_SYS_UART8_APB_CLK_CLK_CG0_1,      0x1);
-    REG_FIELD_WR(CPU0_SYS_CFG -> CPU0_SYS_CFG_REG4, CPU0_SYS_UART9_APB_CLK_CLK_CG0_2,      0x1);
-    REG_FIELD_WR(CPU0_SYS_CFG -> CPU0_SYS_CFG_REG4, CPU0_SYS_UART10_APB_CLK_CLK_CG0_3,     0x1);
-    REG_FIELD_WR(CPU0_SYS_CFG -> CPU0_SYS_CFG_REG4, CPU0_SYS_UART11_APB_CLK_CLK_CG0_4,     0x1);
-    REG_FIELD_WR(CPU0_SYS_CFG -> CPU0_SYS_CFG_REG4, CPU0_SYS_JTAGM1_APB_CLK_CLK_CG0_5,     0x1);
-    REG_FIELD_WR(CPU0_SYS_CFG -> CPU0_SYS_CFG_REG4, CPU0_SYS_SGPIO_SLV_APB_CLK_CLK_CG0_6,  0x1);
-    REG_FIELD_WR(CPU0_SYS_CFG -> CPU0_SYS_CFG_REG4, CPU0_SYS_LTPI0_CTRL_APB_CLK_CLK_CG0_7, 0x1);
-    REG_FIELD_WR(CPU0_SYS_CFG -> CPU0_SYS_CFG_REG4, CPU0_SYS_LTPI1_CTRL_APB_CLK_CLK_CG0_8, 0x1);
-    REG_FIELD_WR(CPU0_SYS_CFG -> CPU0_SYS_CFG_REG4, CPU0_SYS_WDT6_APB_CLK_CLK_CG0_9,       0x1);
+    mask = CPU0_SYS_APB_SYS2_CLK_CLK_CG0_0_MASK |
+           CPU0_SYS_UART8_APB_CLK_CLK_CG0_1_MASK |
+           CPU0_SYS_UART9_APB_CLK_CLK_CG0_2_MASK |
+           CPU0_SYS_UART10_APB_CLK_CLK_CG0_3_MASK |
+           CPU0_SYS_UART11_APB_CLK_CLK_CG0_4_MASK |
+           CPU0_SYS_JTAGM1_APB_CLK_CLK_CG0_5_MASK |
+           CPU0_SYS_SGPIO_SLV_APB_CLK_CLK_CG0_6_MASK |
+           CPU0_SYS_LTPI0_CTRL_APB_CLK_CLK_CG0_7_MASK |
+           CPU0_SYS_LTPI1_CTRL_APB_CLK_CLK_CG0_8_MASK |
+           CPU0_SYS_WDT6_APB_CLK_CLK_CG0_9_MASK;
+    MODIFY_REG(CPU0_SYS_CFG -> CPU0_SYS_CFG_REG4, mask, mask);
 
     /* ---- CPU0_SYS_CFG_REG5：APB_SYS3 域 IP 门控（17 位） ---- */
-    REG_FIELD_WR(CPU0_SYS_CFG -> CPU0_SYS_CFG_REG5, CPU0_SYS_APB_SYS3_CLK_CLK_CG0_0,       0x1);
-    REG_FIELD_WR(CPU0_SYS_CFG -> CPU0_SYS_CFG_REG5, CPU0_SYS_PWM_APB_CLK_CLK_CG0_1,        0x1);
-    REG_FIELD_WR(CPU0_SYS_CFG -> CPU0_SYS_CFG_REG5, CPU0_SYS_CAP_APB_CLK_CLK_CG0_2,        0x1);
-    REG_FIELD_WR(CPU0_SYS_CFG -> CPU0_SYS_CFG_REG5, CPU0_SYS_ADTIM0_APB_CLK_CLK_CG0_3,     0x1);
-    REG_FIELD_WR(CPU0_SYS_CFG -> CPU0_SYS_CFG_REG5, CPU0_SYS_ADTIM1_APB_CLK_CLK_CG0_4,     0x1);
-    REG_FIELD_WR(CPU0_SYS_CFG -> CPU0_SYS_CFG_REG5, CPU0_SYS_TIM_APB_CLK_CLK_CG0_5,        0x1);
-    REG_FIELD_WR(CPU0_SYS_CFG -> CPU0_SYS_CFG_REG5, CPU0_SYS_OTP_CYP_APB_CLK_CLK_CG0_6,    0x1);
-    REG_FIELD_WR(CPU0_SYS_CFG -> CPU0_SYS_CFG_REG5, CPU0_SYS_RTC_APB_CLK_CLK_CG0_7,        0x1);
-    REG_FIELD_WR(CPU0_SYS_CFG -> CPU0_SYS_CFG_REG5, CPU0_SYS_LTPI0_HPM_APB_CLK_CLK_CG0_8,  0x1);
-    REG_FIELD_WR(CPU0_SYS_CFG -> CPU0_SYS_CFG_REG5, CPU0_SYS_LTPI1_HPM_APB_CLK_CLK_CG0_9,  0x1);
-    REG_FIELD_WR(CPU0_SYS_CFG -> CPU0_SYS_CFG_REG5, CPU0_SYS_CAN_APB_CLK_CLK_CG0_10,       0x1);
-    REG_FIELD_WR(CPU0_SYS_CFG -> CPU0_SYS_CFG_REG5, CPU0_SYS_CALC_CRC_APB_CLK_CLK_CG0_11,  0x1);
-    REG_FIELD_WR(CPU0_SYS_CFG -> CPU0_SYS_CFG_REG5, CPU0_SYS_CALC_APB_CLK_CLK_CG0_12,      0x1);
-    REG_FIELD_WR(CPU0_SYS_CFG -> CPU0_SYS_CFG_REG5, CPU0_SYS_CRYPT_APB_CLK_CLK_CG0_13,     0x1);
-    REG_FIELD_WR(CPU0_SYS_CFG -> CPU0_SYS_CFG_REG5, CPU0_SYS_CALC_SM4_APB_CLK_CLK_CG0_14,  0x1);
-    REG_FIELD_WR(CPU0_SYS_CFG -> CPU0_SYS_CFG_REG5, CPU0_SYS_SGPIO_MONITOR_APB_CLK_CLK_CG0_15,  0x1);
-    REG_FIELD_WR(CPU0_SYS_CFG -> CPU0_SYS_CFG_REG5, CPU0_SYS_SGPIO_MONITOR1_APB_CLK_CLK_CG0_16, 0x1);
+    mask = CPU0_SYS_APB_SYS3_CLK_CLK_CG0_0_MASK |
+           CPU0_SYS_PWM_APB_CLK_CLK_CG0_1_MASK |
+           CPU0_SYS_CAP_APB_CLK_CLK_CG0_2_MASK |
+           CPU0_SYS_ADTIM0_APB_CLK_CLK_CG0_3_MASK |
+           CPU0_SYS_ADTIM1_APB_CLK_CLK_CG0_4_MASK |
+           CPU0_SYS_TIM_APB_CLK_CLK_CG0_5_MASK |
+           CPU0_SYS_OTP_CYP_APB_CLK_CLK_CG0_6_MASK |
+           CPU0_SYS_RTC_APB_CLK_CLK_CG0_7_MASK |
+           CPU0_SYS_LTPI0_HPM_APB_CLK_CLK_CG0_8_MASK |
+           CPU0_SYS_LTPI1_HPM_APB_CLK_CLK_CG0_9_MASK |
+           CPU0_SYS_CAN_APB_CLK_CLK_CG0_10_MASK |
+           CPU0_SYS_CALC_CRC_APB_CLK_CLK_CG0_11_MASK |
+           CPU0_SYS_CALC_APB_CLK_CLK_CG0_12_MASK |
+           CPU0_SYS_CRYPT_APB_CLK_CLK_CG0_13_MASK |
+           CPU0_SYS_CALC_SM4_APB_CLK_CLK_CG0_14_MASK |
+           CPU0_SYS_SGPIO_MONITOR_APB_CLK_CLK_CG0_15_MASK |
+           CPU0_SYS_SGPIO_MONITOR1_APB_CLK_CLK_CG0_16_MASK;
+    MODIFY_REG(CPU0_SYS_CFG -> CPU0_SYS_CFG_REG5, mask, mask);
 
     /* ---- 5 个子系统 helper（总线 + 各 IP + CFG_APB 门控） ---- */
     pll_demo_cpu1_sys_clk_enable(1, 1);      /* CPU1 AHB/AXI/APB + C908_APB + CPU1_CFG_APB */
@@ -1130,24 +1030,6 @@ static void pll_demo_ddr_clk_finalize(void)
     DDR_SYS_CFG->CLK_DDRMC_D2_CLK_CG0_REG = 0x1U;
     DDR_SYS_CFG->CLK_DDRMC_REF_CLK_CG0_REG = 0x1U;
     DDR_SYS_CFG->CLK_DDRPHY_1X_IN_CLK_CG0_REG = 0x1U;
-}
-
-/* lock=1 本地窗口路径：c908 跑 1G */
-void cmu910_clk_bringup_lock(void)
-{
-    pll_en_full(1333, 25, 25, 1);
-    e906_clk_cfg(3, 2, 2, 2, 2, 0, 0, 0, 0, 0);
-
-    cmu910_sys_cfg_lock();
-
-    pll_demo_ddr_sys_clk_cfg_lock(3, 2, 0, 0);
-    pll_demo_periph_sys_clk_cfg_lock(2, 2, 3, 3, 0, 0, 1, 1);
-    pll_demo_pipe_sys_clk_cfg_lock(3, 2, 3, 0, 0, 0);
-    pll_demo_dig_top_sys_clk_cfg_lock(3, 3, 3, 0, 3, 3);
-
-    c908_clk_1g();
-    pll_demo_open_all_ip_clk();
-    c908_boot(BOOT_AXI_SRAM);
 }
 
 /* lock=1 本地窗口路径：c908 跑 800M */

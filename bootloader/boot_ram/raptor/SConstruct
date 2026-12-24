@@ -12,7 +12,7 @@ env.SConsignFile(os.path.join(env['OUTDIR'], '.sconsign.dblite'))
 env.SConscript(env['SDK_ROOT'].File('soc/SConscript'),exports=['env'])
 src = [
     'boot_ram.c',
-    'pll_demo.c',
+    'soc_clk.c',
 ]
 inc = [
     './'

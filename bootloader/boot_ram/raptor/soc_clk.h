@@ -1,7 +1,7 @@
 /*
- * pll_demo.h
+ * soc_clk.h
  * ==========
- * CMU910 SoC 时钟 bring-up demo —— 「基地址 + 偏移地址」寄存器访问方式。
+ * CMU910 SoC 时钟 bring-up —— 「基地址 + 偏移地址」寄存器访问方式。
    *
  * 覆盖两部分：
  *   1) PLL 配置（TOP_DIG_APB_CFG 模块，基地址 0xa0014000）
@@ -21,8 +21,8 @@
  *                      CPU0_SYS_CFG_L           = 0x01300000
     */
 
-#ifndef PLL_DEMO_H
-#define PLL_DEMO_H
+#ifndef SOC_CLK_H
+#define SOC_CLK_H
 
 #include <stdint.h>
 
@@ -198,7 +198,6 @@ void dpll_en(int sel);                         /* DPLL，sel ∈ {0=1325MHz, 1=7
 void vpll_div(int sel, int ref_clk_sel);       /* VPLL，ref_clk_sel ∈ {25,148,74,37,18,24} */
 void pll_en_full(int apll_div_sel, int vpll_div_sel,
                  int vpll_ref_clk_sel, int dpll_div_sel);  /* 全 PLL + 等锁定（与 pll_div.h 签名一致） */
-void pll_en(int apll_div_sel, int vpll_div_sel);          /* = pll_en_full(a,v,25,0) */
 
 /* ---- e906 (cpu0) 时钟 ---- */
 /* src 取值: ahb/apb 1=24M/25M, 2=333M, 3=400M；div=N -> /(N+1) */
@@ -206,29 +205,16 @@ void e906_clk_cfg(uint32_t ahb_src, uint32_t apb0_src, uint32_t apb1_src,
                   uint32_t apb2_src, uint32_t apb3_src,
                   uint32_t ahb_div, uint32_t apb0_div, uint32_t apb1_div,
                   uint32_t apb2_div, uint32_t apb3_div);
-/* enable1/2/3 = 1 时打开对应时钟域的门控（AHB / APB0+APB1 / APB2+APB3） */
-void e906_clk_enable(uint32_t enable1, uint32_t enable2, uint32_t enable3);
 
 /* ---- c908 (cpu1) 时钟 ---- */
 /* pll_src: 1=24M, 2=800M, 3=1000M(1G), 4=1200M；ahb/apb src 同 e906 */
 void c908_clk_cfg(uint32_t pll_src, uint32_t ahb_src, uint32_t apb_src,
                   uint32_t pll_div, uint32_t axi_div, uint32_t ahb_div, uint32_t apb_div);
-/* enable1 = PLL_CPU/AXI/AHB 域门控；enable2 = APB 域门控 */
-void c908_clk_enable(uint32_t enable1, uint32_t enable2);
 
-/* c908 两种频率分配 demo */
+/* c908 800M 频率分配 */
 void c908_clk_800m(void);   /* pll_src=2 -> PLL 800M / AXI 266M / AHB 400M / APB 333M */
-void c908_clk_1g(void);     /* pll_src=3 -> PLL 1G   / AXI 333M / AHB 400M / APB 333M */
-void c908_800m_demo(void);  /* = c908_clk_800m() + c908_clk_enable(1,1) */
-void c908_1g_demo(void);    /* = c908_clk_1g()   + c908_clk_enable(1,1) */
-
-/* ---- c908 复位释放 + 启动（等价 sys_drv.c 的 c908_boot） ---- */
-/* weak：与 SDK sys_drv.c 的同名 c908_boot 共存时让位（避免链接重复符号），
- * 若需强制走本 demo 的实现，去掉 weak 并移除 sys_drv.c 中的 c908_boot。 */
-   __attribute__((weak)) void c908_boot(uint32_t boot_type);   /* boot_type ∈ {BOOT_AXI_SRAM, BOOT_DDR} */
 
 /* 完整时钟 bring-up：PLL -> 总线时钟 -> 门控 -> c908 复位释放 */
-void cmu910_clk_bringup_lock(void);    /* lock=1 本地窗口，c908 跑 1G */
 void cmu910_clk_bringup_800m_lock(void); /* lock=1 本地窗口，c908 跑 800M */
 
 /* 将 DDR/PERIPH/PIPE/TOP_DIG 的配置窗口切到各子系统本地窗口 */
@@ -238,4 +224,4 @@ void cmu910_sys_cfg_lock(void);
 }
 #endif
 
-#endif /* PLL_DEMO_H */
+#endif /* SOC_CLK_H */
