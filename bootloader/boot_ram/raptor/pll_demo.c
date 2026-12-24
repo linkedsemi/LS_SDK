@@ -323,15 +323,15 @@ void e906_clk_cfg(uint32_t ahb_src, uint32_t apb0_src, uint32_t apb1_src,
                   uint32_t ahb_div, uint32_t apb0_div, uint32_t apb1_div,
                   uint32_t apb2_div, uint32_t apb3_div)
 {
-    field32_wr(CPU0_SYS_CFG_BASE, CPU0_SYS_CFG_REG1_OFFSET, CLK_SW3_POS, CLK_SW3_MASK, 1u << (ahb_src  - 1));
+    field32_wr(CPU0_SYS_CFG_BASE, CPU0_SYS_CFG_REG1_OFFSET, CLK_SW3_POS, CLK_SW3_MASK, 1u << (ahb_src  - 1) | 0x18U);
     field32_wr(CPU0_SYS_CFG_BASE, CPU0_SYS_CFG_REG1_OFFSET, CLK_DIV_POS, CLK_DIV_MASK, ahb_div);
-    field32_wr(CPU0_SYS_CFG_BASE, CPU0_SYS_CFG_REG2_OFFSET, CLK_SW3_POS, CLK_SW3_MASK, 1u << (apb0_src - 1));
+    field32_wr(CPU0_SYS_CFG_BASE, CPU0_SYS_CFG_REG2_OFFSET, CLK_SW3_POS, CLK_SW3_MASK, 1u << (apb0_src - 1) | 0x18U);
     field32_wr(CPU0_SYS_CFG_BASE, CPU0_SYS_CFG_REG2_OFFSET, CLK_DIV_POS, CLK_DIV_MASK, apb0_div);
-    field32_wr(CPU0_SYS_CFG_BASE, CPU0_SYS_CFG_REG3_OFFSET, CLK_SW3_POS, CLK_SW3_MASK, 1u << (apb1_src - 1));
+    field32_wr(CPU0_SYS_CFG_BASE, CPU0_SYS_CFG_REG3_OFFSET, CLK_SW3_POS, CLK_SW3_MASK, 1u << (apb1_src - 1) | 0x18U);
     field32_wr(CPU0_SYS_CFG_BASE, CPU0_SYS_CFG_REG3_OFFSET, CLK_DIV_POS, CLK_DIV_MASK, apb1_div);
-    field32_wr(CPU0_SYS_CFG_BASE, CPU0_SYS_CFG_REG4_OFFSET, CLK_SW3_POS, CLK_SW3_MASK, 1u << (apb2_src - 1));
+    field32_wr(CPU0_SYS_CFG_BASE, CPU0_SYS_CFG_REG4_OFFSET, CLK_SW3_POS, CLK_SW3_MASK, 1u << (apb2_src - 1) | 0x18U);
     field32_wr(CPU0_SYS_CFG_BASE, CPU0_SYS_CFG_REG4_OFFSET, CLK_DIV_POS, CLK_DIV_MASK, apb2_div);
-    field32_wr(CPU0_SYS_CFG_BASE, CPU0_SYS_CFG_REG5_OFFSET, CLK_SW3_POS, CLK_SW3_MASK, 1u << (apb3_src - 1));
+    field32_wr(CPU0_SYS_CFG_BASE, CPU0_SYS_CFG_REG5_OFFSET, CLK_SW3_POS, CLK_SW3_MASK, 1u << (apb3_src - 1) | 0x18U);
     field32_wr(CPU0_SYS_CFG_BASE, CPU0_SYS_CFG_REG5_OFFSET, CLK_DIV_POS, CLK_DIV_MASK, apb3_div);
 }
 
@@ -453,7 +453,7 @@ void c908_1g_demo(void)   { c908_clk_1g();   c908_clk_enable(1, 1); }
 /* ============================================================================
 
  * 依赖内联：以下函数原位于 driver/sys_drv.c 与各子系统 driver，
- * 为让软件仅凭 pll_demo.c/.h 即可链接 cmu910_clk_bringup_800m()，
+ * 为让软件仅凭 pll_demo.c/.h 即可链接 cmu910_clk_bringup_800m_lock()，
  * 将其实现原样复制于此，全部改为 static 并加 pll_demo_ 前缀，
  * 寄存器写 / 位域 / 数值 / 执行顺序与源实现逐条一致，原注释保留。
  * 来源：
@@ -467,10 +467,11 @@ void c908_1g_demo(void)   { c908_clk_1g();   c908_clk_enable(1, 1); }
 
 /* 前置声明：ip_clk_gate_cfg 在定义之前调用下列子系统门控 helper */
 static void pll_demo_cpu1_sys_clk_enable(uint32_t enable1, uint32_t enable2);
-static void pll_demo_periph_sys_clk_enable(uint32_t enable1, uint32_t enable2);
-static void pll_demo_pipe_sys_clk_enable(uint32_t enable);
-static void pll_demo_ddr_sys_clk_enable(uint32_t enable);
-static void pll_demo_dig_top_sys_clk_enable(uint32_t enable);
+/* lock=1 本地窗口路径：直接写各子系统本地窗口寄存器 */
+static void pll_demo_periph_sys_clk_enable_lock(uint32_t enable1, uint32_t enable2);
+static void pll_demo_pipe_sys_clk_enable_lock(uint32_t enable);
+static void pll_demo_ddr_sys_clk_enable_lock(uint32_t enable);
+static void pll_demo_dig_top_sys_clk_enable_lock(uint32_t enable);
 
 /* ==== inlined from driver/sys_drv.c (renamed, static) ==== */
 /*
@@ -501,7 +502,7 @@ static void pll_demo_ip_clk_source_cfg(void)
     CPU0_SYS_CFG -> LTPI1_SCM_CLK_CLK_DEGLITCH_SW2_REG = 0x12;
     CPU0_SYS_CFG -> LTPI1_HPM_CLK_CLK_DEGLITCH_SW2_REG = 0x12;
     CPU0_SYS_CFG -> RTC_CLK_CLK_DEGLITCH_SW2_REG = 0x1;  /* clk_cpll_32k (32000 Hz) */
-    CPU0_SYS_CFG -> OTP_XTL_CLK_CLK_DEGLITCH_SW2_REG = 0x12;
+    CPU0_SYS_CFG -> OTP_XTL_CLK_CLK_DEGLITCH_SW2_REG = 0x1;
     CPU0_SYS_CFG -> TIM_CLK_CLK_DEGLITCH_SW2_REG = 0x12;
     CPU0_SYS_CFG -> LPC0_CLK_CLK_DEGLITCH_SW4_REG = 0x1;
     CPU0_SYS_CFG -> LPC1_CLK_CLK_DEGLITCH_SW4_REG = 0x1;
@@ -704,10 +705,10 @@ static void pll_demo_ip_clk_gate_cfg(void)
 
     /* ---- 5 个子系统 helper（总线 + 各 IP + CFG_APB 门控） ---- */
     pll_demo_cpu1_sys_clk_enable(1, 1);      /* CPU1 AHB/AXI/APB + C908_APB + CPU1_CFG_APB */
-    pll_demo_periph_sys_clk_enable(1, 1);    /* PERIPH 总线 + 各外设 APB */
-    pll_demo_pipe_sys_clk_enable(1);         /* PIPE 总线 + 各 VP/EMMC/PCIe */
-    pll_demo_ddr_sys_clk_enable(1);          /* DDR 总线 + DMC/PHY */
-    pll_demo_dig_top_sys_clk_enable(1);      /* TOP 总线 + ANA_* / PCIE / USB PHY CFG APB */
+    pll_demo_periph_sys_clk_enable_lock(1, 1);
+    pll_demo_pipe_sys_clk_enable_lock(1);
+    pll_demo_ddr_sys_clk_enable_lock(1);
+    pll_demo_dig_top_sys_clk_enable_lock(1);
 
     /* ---- CPU0 独立 IP 时钟 CG0（34 个） ---- */
     CPU0_SYS_CFG -> WDT0_LRC_CLK_CLK_CG0_REG = 0x1;
@@ -834,7 +835,7 @@ static void pll_demo_ip_clk_gate_cfg(void)
 
  * ============================================================================
 
- * 全片 IP 时钟统一打开（供 cmu910_clk_bringup_800m 调用）。
+ * 全片 IP 时钟统一打开（供 cmu910_clk_bringup_800m_lock 调用）。
 
  * Phase 1 —— pll_demo_ip_clk_source_cfg()：逐 IP 选源/分频（先全部完成）；
 
@@ -857,166 +858,166 @@ static void pll_demo_open_all_ip_clk(void)
 }
 
 /* ==== inlined from driver/ddr_sys_drv.c (renamed, static) ==== */
-static void pll_demo_ddr_sys_clk_cfg(uint32_t axi_src,uint32_t apb_src,uint32_t axi_div,uint32_t apb_div)
+static void pll_demo_ddr_sys_clk_cfg_lock(uint32_t axi_src,uint32_t apb_src,uint32_t axi_div,uint32_t apb_div)
 {
-    REG_FIELD_WR(CPU1_SYS_CFG->DDR_SYS_CFG_REG1,DDR_SYS_APB_CLK_CLK_DEGLITCH_SW2,1<<(apb_src-1));
-    REG_FIELD_WR(CPU1_SYS_CFG->DDR_SYS_CFG_REG1,DDR_SYS_APB_CLK_CLK_DIV0_DIV4,apb_div);
-    REG_FIELD_WR(CPU1_SYS_CFG->DDR_SYS_CFG_REG2,DDR_SYS_AXI_CLK_CLK_DEGLITCH_SW3,1<<(axi_src-1));
-    REG_FIELD_WR(CPU1_SYS_CFG->DDR_SYS_CFG_REG2,DDR_SYS_AXI_CLK_CLK_DIV0_DIV4,axi_div);
+    REG_FIELD_WR(DDR_SYS_CFG->DDR_SYS_CFG_REG1,DDR_SYS_APB_CLK_CLK_DEGLITCH_SW2,1<<(apb_src-1));
+    REG_FIELD_WR(DDR_SYS_CFG->DDR_SYS_CFG_REG1,DDR_SYS_APB_CLK_CLK_DIV0_DIV4,apb_div);
+    REG_FIELD_WR(DDR_SYS_CFG->DDR_SYS_CFG_REG2,DDR_SYS_AXI_CLK_CLK_DEGLITCH_SW3,1<<(axi_src-1));
+    REG_FIELD_WR(DDR_SYS_CFG->DDR_SYS_CFG_REG2,DDR_SYS_AXI_CLK_CLK_DIV0_DIV4,axi_div);
 }
 
 
 /* ==== inlined from driver/ddr_sys_drv.c (renamed, static) ==== */
-static void pll_demo_ddr_sys_clk_enable(uint32_t enable)
+static void pll_demo_ddr_sys_clk_enable_lock(uint32_t enable)
 {
     int rdata;
-    rdata = CPU1_SYS_CFG->DDR_SYS_CFG_REG1;
-    CPU1_SYS_CFG->DDR_SYS_CFG_REG1 = (rdata & 0x3fe) |
+    rdata = DDR_SYS_CFG->DDR_SYS_CFG_REG1;
+    DDR_SYS_CFG->DDR_SYS_CFG_REG1 = (rdata & 0x3fe) |
                                 FIELD_BUILD(DDR_SYS_APB_CLK_CLK_CG0_0, (enable ) & 0x1)|
                                 FIELD_BUILD(DDR_SYS_DDRPHY_PCLK_CLK_CG0_1, (enable ) & 0x1)|
                                 FIELD_BUILD(DDR_SYS_DDR_CFG_CLK_CLK_CG0_2, (enable ) & 0x1)|
                                 FIELD_BUILD(DDR_SYS_WDT2_APB_CLK_CLK_CG0_3, (enable ) & 0x1);
-    rdata = CPU1_SYS_CFG->DDR_SYS_CFG_REG2;
-    CPU1_SYS_CFG->DDR_SYS_CFG_REG2 = (rdata & 0xffe) |
+    rdata = DDR_SYS_CFG->DDR_SYS_CFG_REG2;
+    DDR_SYS_CFG->DDR_SYS_CFG_REG2 = (rdata & 0xffe) |
                                   FIELD_BUILD(DDR_SYS_AXI_CLK_CLK_CG0_0, (enable ) & 0x1) |
                                   FIELD_BUILD(DDR_SYS_AXI_DMC_CLK_CLK_CG0_1, (enable ) & 0x1)|
                                   FIELD_BUILD(DDR_SYS_AXI_SRAM_CLK_CLK_CG0_2, (enable ) & 0x1);
 }
 
 /* ==== inlined from driver/periph_sys_drv.c (renamed, static) ==== */
-static void pll_demo_periph_sys_clk_cfg(uint32_t axi_src,uint32_t ahb_src,uint32_t apb1_src,uint32_t apb0_src,uint32_t axi_div,uint32_t ahb_div,uint32_t apb1_div,uint32_t apb0_div)
+static void pll_demo_periph_sys_clk_cfg_lock(uint32_t axi_src,uint32_t ahb_src,uint32_t apb1_src,uint32_t apb0_src,uint32_t axi_div,uint32_t ahb_div,uint32_t apb1_div,uint32_t apb0_div)
 {
-    REG_FIELD_WR(CPU1_SYS_CFG->PERIPH_SYS_CFG_REG1,PERIPH_SYS_AXI_CLK_CLK_DEGLITCH_SW3,1<<(axi_src-1));
-    REG_FIELD_WR(CPU1_SYS_CFG->PERIPH_SYS_CFG_REG2,PERIPH_SYS_SYS0_APB_CLK_CLK_DEGLITCH_SW3,1<<(apb0_src-1));
-    REG_FIELD_WR(CPU1_SYS_CFG->PERIPH_SYS_CFG_REG3,PERIPH_SYS_SYS1_APB_CLK_CLK_DEGLITCH_SW3,1<<(apb1_src-1));
-    REG_FIELD_WR(CPU1_SYS_CFG->PERIPH_SYS_CFG_REG4,PERIPH_SYS_AHB_CLK_CLK_DEGLITCH_SW3,1<<(ahb_src-1));
+    REG_FIELD_WR(PERIPH_SYS_CFG->PERIPH_SYS_CFG_REG1,PERIPH_SYS_AXI_CLK_CLK_DEGLITCH_SW3,1<<(axi_src-1));
+    REG_FIELD_WR(PERIPH_SYS_CFG->PERIPH_SYS_CFG_REG2,PERIPH_SYS_SYS0_APB_CLK_CLK_DEGLITCH_SW3,1<<(apb0_src-1));
+    REG_FIELD_WR(PERIPH_SYS_CFG->PERIPH_SYS_CFG_REG3,PERIPH_SYS_SYS1_APB_CLK_CLK_DEGLITCH_SW3,1<<(apb1_src-1));
+    REG_FIELD_WR(PERIPH_SYS_CFG->PERIPH_SYS_CFG_REG4,PERIPH_SYS_AHB_CLK_CLK_DEGLITCH_SW3,1<<(ahb_src-1));
 
-    REG_FIELD_WR(CPU1_SYS_CFG->PERIPH_SYS_CFG_REG1,PERIPH_SYS_AXI_CLK_CLK_DIV0_DIV4,axi_div);
-    REG_FIELD_WR(CPU1_SYS_CFG->PERIPH_SYS_CFG_REG2,PERIPH_SYS_SYS0_APB_CLK_CLK_DIV0_DIV4,apb0_div);
-    REG_FIELD_WR(CPU1_SYS_CFG->PERIPH_SYS_CFG_REG3,PERIPH_SYS_SYS1_APB_CLK_CLK_DIV0_DIV4,apb1_div);
-    REG_FIELD_WR(CPU1_SYS_CFG->PERIPH_SYS_CFG_REG4,PERIPH_SYS_AHB_CLK_CLK_DIV0_DIV4,ahb_div);
+    REG_FIELD_WR(PERIPH_SYS_CFG->PERIPH_SYS_CFG_REG1,PERIPH_SYS_AXI_CLK_CLK_DIV0_DIV4,axi_div);
+    REG_FIELD_WR(PERIPH_SYS_CFG->PERIPH_SYS_CFG_REG2,PERIPH_SYS_SYS0_APB_CLK_CLK_DIV0_DIV4,apb0_div);
+    REG_FIELD_WR(PERIPH_SYS_CFG->PERIPH_SYS_CFG_REG3,PERIPH_SYS_SYS1_APB_CLK_CLK_DIV0_DIV4,apb1_div);
+    REG_FIELD_WR(PERIPH_SYS_CFG->PERIPH_SYS_CFG_REG4,PERIPH_SYS_AHB_CLK_CLK_DIV0_DIV4,ahb_div);
 }
 
 
 /* ==== inlined from driver/periph_sys_drv.c (renamed, static) ==== */
-static void pll_demo_periph_sys_clk_enable(uint32_t enable1, uint32_t enable2)
+static void pll_demo_periph_sys_clk_enable_lock(uint32_t enable1,
+                                                uint32_t enable2)
 {
     int rdata;
-    rdata = CPU1_SYS_CFG->PERIPH_SYS_CFG_REG1;
-    CPU1_SYS_CFG->PERIPH_SYS_CFG_REG1 = (rdata & 0xFFE) |
-                FIELD_BUILD(PERIPH_SYS_AXI_CLK_CLK_CG0_0, (enable1) & 0x1) |       // [0] axi
-                FIELD_BUILD(PERIPH_SYS_USB200_AXI_CLK_CLK_CG0_1, (enable1) & 0x1) | // [1] usb200_axi
-                FIELD_BUILD(PERIPH_SYS_USB201_AXI_CLK_CLK_CG0_2, (enable1) & 0x1) | // [2] usb201_axi
-                FIELD_BUILD(PERIPH_SYS_USB300_AXI_CLK_CLK_CG0_3, (enable1) & 0x1) | // [3] usb300_axi
-                FIELD_BUILD(PERIPH_SYS_USB301_AXI_CLK_CLK_CG0_4, (enable1) & 0x1) | // [4] usb301_axi
-                FIELD_BUILD(PERIPH_SYS_ETH0_AXI_CLK_CLK_CG0_5, (enable1) & 0x1) |   // [5] eth0_axi
-                FIELD_BUILD(PERIPH_SYS_ETH1_AXI_CLK_CLK_CG0_6, (enable1) & 0x1);    // [6] eth1_axi
+    rdata = PERIPH_SYS_CFG->PERIPH_SYS_CFG_REG1;
+    PERIPH_SYS_CFG->PERIPH_SYS_CFG_REG1 = (rdata & 0xFFE) |
+                FIELD_BUILD(PERIPH_SYS_AXI_CLK_CLK_CG0_0, (enable1) & 0x1) |
+                FIELD_BUILD(PERIPH_SYS_USB200_AXI_CLK_CLK_CG0_1, (enable1) & 0x1) |
+                FIELD_BUILD(PERIPH_SYS_USB201_AXI_CLK_CLK_CG0_2, (enable1) & 0x1) |
+                FIELD_BUILD(PERIPH_SYS_USB300_AXI_CLK_CLK_CG0_3, (enable1) & 0x1) |
+                FIELD_BUILD(PERIPH_SYS_USB301_AXI_CLK_CLK_CG0_4, (enable1) & 0x1) |
+                FIELD_BUILD(PERIPH_SYS_ETH0_AXI_CLK_CLK_CG0_5, (enable1) & 0x1) |
+                FIELD_BUILD(PERIPH_SYS_ETH1_AXI_CLK_CLK_CG0_6, (enable1) & 0x1);
 
-    rdata = CPU1_SYS_CFG->PERIPH_SYS_CFG_REG2;
+    rdata = PERIPH_SYS_CFG->PERIPH_SYS_CFG_REG2;
+    PERIPH_SYS_CFG->PERIPH_SYS_CFG_REG2 = (rdata & 0xFFE) |
+                FIELD_BUILD(PERIPH_SYS_SYS0_APB_CLK_CLK_CG0_0, (enable1) & 0x1) |
+                FIELD_BUILD(PERIPH_SYS_WDT4_APB_CLK_CLK_CG0_1, (enable1) & 0x1) |
+                FIELD_BUILD(PERIPH_SYS_PERIPH_SYS_CFG_APB_CLK_CLK_CG0_2, (enable1) & 0x1) |
+                FIELD_BUILD(PERIPH_SYS_UART12_APB_CLK_CLK_CG0_3, (enable1) & 0x1) |
+                FIELD_BUILD(PERIPH_SYS_UART13_APB_CLK_CLK_CG0_4, (enable1) & 0x1) |
+                FIELD_BUILD(PERIPH_SYS_I2C0_APB_CLK_CLK_CG0_5, (enable1) & 0x1) |
+                FIELD_BUILD(PERIPH_SYS_I2C1_APB_CLK_CLK_CG0_6, (enable1) & 0x1) |
+                FIELD_BUILD(PERIPH_SYS_I2C2_APB_CLK_CLK_CG0_7, (enable1) & 0x1) |
+                FIELD_BUILD(PERIPH_SYS_I2C3_APB_CLK_CLK_CG0_8, (enable1) & 0x1) |
+                FIELD_BUILD(PERIPH_SYS_I2C4_APB_CLK_CLK_CG0_9, (enable1) & 0x1) |
+                FIELD_BUILD(PERIPH_SYS_I2C5_APB_CLK_CLK_CG0_10, (enable1) & 0x1) |
+                FIELD_BUILD(PERIPH_SYS_I2C6_APB_CLK_CLK_CG0_11, (enable1) & 0x1) |
+                FIELD_BUILD(PERIPH_SYS_I2C7_APB_CLK_CLK_CG0_12, (enable1) & 0x1) |
+                FIELD_BUILD(PERIPH_SYS_I2C8_APB_CLK_CLK_CG0_13, (enable1) & 0x1) |
+                FIELD_BUILD(PERIPH_SYS_I2C9_APB_CLK_CLK_CG0_14, (enable1) & 0x1) |
+                FIELD_BUILD(PERIPH_SYS_I2C10_APB_CLK_CLK_CG0_15, (enable1) & 0x1) |
+                FIELD_BUILD(PERIPH_SYS_I2C11_APB_CLK_CLK_CG0_16, (enable1) & 0x1);
 
-    CPU1_SYS_CFG->PERIPH_SYS_CFG_REG2 = (rdata & 0xFFE) |
-                FIELD_BUILD(PERIPH_SYS_SYS0_APB_CLK_CLK_CG0_0, (enable1) & 0x1) |    // [7] sys0_apb
-                FIELD_BUILD(PERIPH_SYS_WDT4_APB_CLK_CLK_CG0_1, (enable1) & 0x1) |    // [8] wdt4_apb (原uart0)
-                FIELD_BUILD(PERIPH_SYS_PERIPH_SYS_CFG_APB_CLK_CLK_CG0_2, (enable1) & 0x1) | // [9] periph_sys_cfg_apb (原uart1)
-                FIELD_BUILD(PERIPH_SYS_UART12_APB_CLK_CLK_CG0_3, (enable1) & 0x1) | // [10] uart12_apb (原uart2)
-                FIELD_BUILD(PERIPH_SYS_UART13_APB_CLK_CLK_CG0_4, (enable1) & 0x1) | // [11] uart13_apb (原uart3)
-                FIELD_BUILD(PERIPH_SYS_I2C0_APB_CLK_CLK_CG0_5, (enable1) & 0x1) |   // [12] i2c0_apb
-                FIELD_BUILD(PERIPH_SYS_I2C1_APB_CLK_CLK_CG0_6, (enable1) & 0x1) |   // [13] i2c1_apb
-                FIELD_BUILD(PERIPH_SYS_I2C2_APB_CLK_CLK_CG0_7, (enable1) & 0x1) |   // [14] i2c2_apb
-                FIELD_BUILD(PERIPH_SYS_I2C3_APB_CLK_CLK_CG0_8, (enable1) & 0x1) |   // [15] i2c3_apb
-                FIELD_BUILD(PERIPH_SYS_I2C4_APB_CLK_CLK_CG0_9, (enable1) & 0x1) |   // [16] i2c4_apb
-                FIELD_BUILD(PERIPH_SYS_I2C5_APB_CLK_CLK_CG0_10, (enable1) & 0x1) |  // [17] i2c5_apb
-                FIELD_BUILD(PERIPH_SYS_I2C6_APB_CLK_CLK_CG0_11, (enable1) & 0x1) |  // [18] i2c6_apb
-                FIELD_BUILD(PERIPH_SYS_I2C7_APB_CLK_CLK_CG0_12, (enable1) & 0x1) |  // [19] i2c7_apb
-                FIELD_BUILD(PERIPH_SYS_I2C8_APB_CLK_CLK_CG0_13, (enable1) & 0x1) |  // [20] i2c8_apb
-                FIELD_BUILD(PERIPH_SYS_I2C9_APB_CLK_CLK_CG0_14, (enable1) & 0x1) |  // [21] i2c9_apb
-                FIELD_BUILD(PERIPH_SYS_I2C10_APB_CLK_CLK_CG0_15, (enable1) & 0x1) | // [22] i2c10_apb
-                FIELD_BUILD(PERIPH_SYS_I2C11_APB_CLK_CLK_CG0_16, (enable1) & 0x1) ; // [23] i2c11_apb
+    rdata = PERIPH_SYS_CFG->PERIPH_SYS_CFG_REG3;
+    PERIPH_SYS_CFG->PERIPH_SYS_CFG_REG3 = (rdata & 0xFFE) |
+                FIELD_BUILD(PERIPH_SYS_SYS1_APB_CLK_CLK_CG0_0, (enable2) & 0x1) |
+                FIELD_BUILD(PERIPH_SYS_UART14_APB_CLK_CLK_CG0_1, (enable2) & 0x1) |
+                FIELD_BUILD(PERIPH_SYS_UART15_APB_CLK_CLK_CG0_2, (enable2) & 0x1) |
+                FIELD_BUILD(PERIPH_SYS_VUSB0_APB_CLK_CLK_CG0_3, (enable2) & 0x1) |
+                FIELD_BUILD(PERIPH_SYS_VUSB1_APB_CLK_CLK_CG0_4, (enable2) & 0x1);
 
-    rdata = CPU1_SYS_CFG->PERIPH_SYS_CFG_REG3;
-    CPU1_SYS_CFG->PERIPH_SYS_CFG_REG3 = (rdata & 0xFFE) |
-                FIELD_BUILD(PERIPH_SYS_SYS1_APB_CLK_CLK_CG0_0, (enable2) & 0x1) |    // [0] sys1_apb
-                FIELD_BUILD(PERIPH_SYS_UART14_APB_CLK_CLK_CG0_1, (enable2) & 0x1) |  // [1] uart14_apb (原wdt4_apb)
-                FIELD_BUILD(PERIPH_SYS_UART15_APB_CLK_CLK_CG0_2, (enable2) & 0x1) |  // [2] uart15_apb (原usb300_apb)
-                FIELD_BUILD(PERIPH_SYS_VUSB0_APB_CLK_CLK_CG0_3, (enable2) & 0x1) |  // [3] vusb
-                FIELD_BUILD(PERIPH_SYS_VUSB1_APB_CLK_CLK_CG0_4, (enable2) & 0x1) ;  // [4] vusb
-
-    rdata = CPU1_SYS_CFG->PERIPH_SYS_CFG_REG4;
-    CPU1_SYS_CFG->PERIPH_SYS_CFG_REG4 = (rdata & 0xFFE) |
-                FIELD_BUILD(PERIPH_SYS_AHB_CLK_CLK_CG0_0, (enable2) & 0x1) |       // [5] ahb
-                FIELD_BUILD(PERIPH_SYS_ETH0_AHB_CLK_CLK_CG0_1, (enable2) & 0x1) |  // [6] eth0_ahb
-                FIELD_BUILD(PERIPH_SYS_ETH1_AHB_CLK_CLK_CG0_2, (enable2) & 0x1);   // [7] eth1_ahb
+    rdata = PERIPH_SYS_CFG->PERIPH_SYS_CFG_REG4;
+    PERIPH_SYS_CFG->PERIPH_SYS_CFG_REG4 = (rdata & 0xFFE) |
+                FIELD_BUILD(PERIPH_SYS_AHB_CLK_CLK_CG0_0, (enable2) & 0x1) |
+                FIELD_BUILD(PERIPH_SYS_ETH0_AHB_CLK_CLK_CG0_1, (enable2) & 0x1) |
+                FIELD_BUILD(PERIPH_SYS_ETH1_AHB_CLK_CLK_CG0_2, (enable2) & 0x1);
 }
 
 /* ==== inlined from driver/pipe_sys_drv.c (renamed, static) ==== */
-static void pll_demo_pipe_sys_clk_cfg(uint32_t axi_src,uint32_t ahb_src,uint32_t apb_src,uint32_t axi_div,uint32_t ahb_div,uint32_t apb_div)
+static void pll_demo_pipe_sys_clk_cfg_lock(uint32_t axi_src,uint32_t ahb_src,uint32_t apb_src,uint32_t axi_div,uint32_t ahb_div,uint32_t apb_div)
 {
-    REG_FIELD_WR(CPU1_SYS_CFG->PIPE_SYS_CFG_REG1,PIPE_SYS_AXI_CLK_CLK_DEGLITCH_SW3,1<<(axi_src-1));
-    REG_FIELD_WR(CPU1_SYS_CFG->PIPE_SYS_CFG_REG2,PIPE_SYS_APB_CLK_CLK_DEGLITCH_SW3,1<<(apb_src-1));
-    REG_FIELD_WR(CPU1_SYS_CFG->PIPE_SYS_CFG_REG3,PIPE_SYS_AHB_CLK_CLK_DEGLITCH_SW3,1<<(ahb_src-1));
+    REG_FIELD_WR(PIPE_SYS_CFG->PIPE_SYS_CFG_REG1,PIPE_SYS_AXI_CLK_CLK_DEGLITCH_SW3,1<<(axi_src-1));
+    REG_FIELD_WR(PIPE_SYS_CFG->PIPE_SYS_CFG_REG2,PIPE_SYS_APB_CLK_CLK_DEGLITCH_SW3,1<<(apb_src-1));
+    REG_FIELD_WR(PIPE_SYS_CFG->PIPE_SYS_CFG_REG3,PIPE_SYS_AHB_CLK_CLK_DEGLITCH_SW3,1<<(ahb_src-1));
 
-    REG_FIELD_WR(CPU1_SYS_CFG->PIPE_SYS_CFG_REG1,PIPE_SYS_AXI_CLK_CLK_DIV0_DIV4,axi_div);
-    REG_FIELD_WR(CPU1_SYS_CFG->PIPE_SYS_CFG_REG2,PIPE_SYS_APB_CLK_CLK_DIV0_DIV4,apb_div);
-    REG_FIELD_WR(CPU1_SYS_CFG->PIPE_SYS_CFG_REG3,PIPE_SYS_AHB_CLK_CLK_DIV0_DIV4,ahb_div);
+    REG_FIELD_WR(PIPE_SYS_CFG->PIPE_SYS_CFG_REG1,PIPE_SYS_AXI_CLK_CLK_DIV0_DIV4,axi_div);
+    REG_FIELD_WR(PIPE_SYS_CFG->PIPE_SYS_CFG_REG2,PIPE_SYS_APB_CLK_CLK_DIV0_DIV4,apb_div);
+    REG_FIELD_WR(PIPE_SYS_CFG->PIPE_SYS_CFG_REG3,PIPE_SYS_AHB_CLK_CLK_DIV0_DIV4,ahb_div);
 }
 
 /* ==== inlined from driver/pipe_sys_drv.c (renamed, static) ==== */
-static void pll_demo_pipe_sys_clk_enable(uint32_t enable)
+static void pll_demo_pipe_sys_clk_enable_lock(uint32_t enable)
 {
     int rdata;
-    rdata = CPU1_SYS_CFG -> PIPE_SYS_CFG_REG1;
-    CPU1_SYS_CFG -> PIPE_SYS_CFG_REG1 =  (rdata & 0xFFE)|
-                    FIELD_BUILD(PIPE_SYS_AXI_CLK_CLK_CG0_0,(enable) & 0x1)|
-                    FIELD_BUILD(PIPE_SYS_PCIE0_AXI_CLK_CLK_CG0_1,(enable) & 0x1)|
-                    FIELD_BUILD(PIPE_SYS_PCIE1_AXI_CLK_CLK_CG0_2,(enable) & 0x1)|
-                    FIELD_BUILD(PIPE_SYS_VP0_AXI_CLK_CLK_CG0_3,(enable) & 0x1)|
-                    FIELD_BUILD(PIPE_SYS_VP1_AXI_CLK_CLK_CG0_4,(enable) & 0x1)|
-                    FIELD_BUILD(PIPE_SYS_EMMC_AXI_CLK_CLK_CG0_5,(enable) & 0x1)|
-                    //FIELD_BUILD(PIPE_SYS_SD_AXI_CLK_CLK_CG0_6,(enable>>6) & 0x1)|
-                    FIELD_BUILD(PIPE_SYS_JPEG0_AXI_CLK_CLK_CG0_7,(enable) & 0x1)|
-                    FIELD_BUILD(PIPE_SYS_JPEG1_AXI_CLK_CLK_CG0_8,(enable) & 0x1)|
-                    FIELD_BUILD(PIPE_SYS_SGETH1_AXI_CLK_CLK_CG0_9,(enable) & 0x1)|
-                    FIELD_BUILD(PIPE_SYS_SGETH2_AXI_CLK_CLK_CG0_10,(enable) & 0x1)|
-                    FIELD_BUILD(PIPE_SYS_GDMA2_AXI_CLK_CLK_CG0_11,(enable) & 0x1)|
+    rdata = PIPE_SYS_CFG->PIPE_SYS_CFG_REG1;
+    PIPE_SYS_CFG->PIPE_SYS_CFG_REG1 = (rdata & 0xFFE) |
+                    FIELD_BUILD(PIPE_SYS_AXI_CLK_CLK_CG0_0,(enable) & 0x1) |
+                    FIELD_BUILD(PIPE_SYS_PCIE0_AXI_CLK_CLK_CG0_1,(enable) & 0x1) |
+                    FIELD_BUILD(PIPE_SYS_PCIE1_AXI_CLK_CLK_CG0_2,(enable) & 0x1) |
+                    FIELD_BUILD(PIPE_SYS_VP0_AXI_CLK_CLK_CG0_3,(enable) & 0x1) |
+                    FIELD_BUILD(PIPE_SYS_VP1_AXI_CLK_CLK_CG0_4,(enable) & 0x1) |
+                    FIELD_BUILD(PIPE_SYS_EMMC_AXI_CLK_CLK_CG0_5,(enable) & 0x1) |
+                    FIELD_BUILD(PIPE_SYS_JPEG0_AXI_CLK_CLK_CG0_7,(enable) & 0x1) |
+                    FIELD_BUILD(PIPE_SYS_JPEG1_AXI_CLK_CLK_CG0_8,(enable) & 0x1) |
+                    FIELD_BUILD(PIPE_SYS_SGETH1_AXI_CLK_CLK_CG0_9,(enable) & 0x1) |
+                    FIELD_BUILD(PIPE_SYS_SGETH2_AXI_CLK_CLK_CG0_10,(enable) & 0x1) |
+                    FIELD_BUILD(PIPE_SYS_GDMA2_AXI_CLK_CLK_CG0_11,(enable) & 0x1) |
                     FIELD_BUILD(PIPE_SYS_GRAPHIC2D_AXI_CLK_CLK_CG0_12,(enable) & 0x1);
-    rdata = CPU1_SYS_CFG -> PIPE_SYS_CFG_REG2;
-    CPU1_SYS_CFG -> PIPE_SYS_CFG_REG2 =  (rdata & 0xFFE)|
-                    FIELD_BUILD(PIPE_SYS_APB_CLK_CLK_CG0_0,(enable) & 0x1)|
-                    FIELD_BUILD(PIPE_SYS_VP0_APB_CLK_CLK_CG0_1,(enable) & 0x1)|
-                    FIELD_BUILD(PIPE_SYS_VP1_APB_CLK_CLK_CG0_2,(enable) & 0x1)|
-                    FIELD_BUILD(PIPE_SYS_PIPE_CFG_APB_CLK_CLK_CG0_3,(enable) & 0x1)|
-                    FIELD_BUILD(PIPE_SYS_WDT3_APB_CLK_CLK_CG0_4,(enable) & 0x1)|
-                    FIELD_BUILD(PIPE_SYS_JPEG0_APB_CLK_CLK_CG0_5,(enable) & 0x1)|
-                    FIELD_BUILD(PIPE_SYS_JPEG1_APB_CLK_CLK_CG0_6,(enable) & 0x1)|
-                    FIELD_BUILD(PIPE_SYS_GDMA2_APB_CLK_CLK_CG0_7,(enable) & 0x1)|
-                    FIELD_BUILD(PIPE_SYS_GRAPHIC2D_APB_CLK_CLK_CG0_8,(enable) & 0x1)|
+
+    rdata = PIPE_SYS_CFG->PIPE_SYS_CFG_REG2;
+    PIPE_SYS_CFG->PIPE_SYS_CFG_REG2 = (rdata & 0xFFE) |
+                    FIELD_BUILD(PIPE_SYS_APB_CLK_CLK_CG0_0,(enable) & 0x1) |
+                    FIELD_BUILD(PIPE_SYS_VP0_APB_CLK_CLK_CG0_1,(enable) & 0x1) |
+                    FIELD_BUILD(PIPE_SYS_VP1_APB_CLK_CLK_CG0_2,(enable) & 0x1) |
+                    FIELD_BUILD(PIPE_SYS_PIPE_CFG_APB_CLK_CLK_CG0_3,(enable) & 0x1) |
+                    FIELD_BUILD(PIPE_SYS_WDT3_APB_CLK_CLK_CG0_4,(enable) & 0x1) |
+                    FIELD_BUILD(PIPE_SYS_JPEG0_APB_CLK_CLK_CG0_5,(enable) & 0x1) |
+                    FIELD_BUILD(PIPE_SYS_JPEG1_APB_CLK_CLK_CG0_6,(enable) & 0x1) |
+                    FIELD_BUILD(PIPE_SYS_GDMA2_APB_CLK_CLK_CG0_7,(enable) & 0x1) |
+                    FIELD_BUILD(PIPE_SYS_GRAPHIC2D_APB_CLK_CLK_CG0_8,(enable) & 0x1) |
                     FIELD_BUILD(PIPE_SYS_DPTX_APB_CLK_CLK_CG0_9,(enable) & 0x1);
-    rdata = CPU1_SYS_CFG -> PIPE_SYS_CFG_REG3;
-    CPU1_SYS_CFG -> PIPE_SYS_CFG_REG3 = (rdata & 0xFFE)|
-                    FIELD_BUILD(PIPE_SYS_AHB_CLK_CLK_CG0_0,(enable) & 0x1)|
-                    FIELD_BUILD(PIPE_SYS_EMMC_AHB_CLK_CLK_CG0_1,(enable) & 0x1)|
-                    //FIELD_BUILD(PIPE_SYS_SD_AHB_CLK_CLK_CG0_2,(enable>>25) & 0x1)|
-                    FIELD_BUILD(PIPE_SYS_SGETH1_AHB_CLK_CLK_CG0_3,(enable) & 0x1)|
+
+    rdata = PIPE_SYS_CFG->PIPE_SYS_CFG_REG3;
+    PIPE_SYS_CFG->PIPE_SYS_CFG_REG3 = (rdata & 0xFFE) |
+                    FIELD_BUILD(PIPE_SYS_AHB_CLK_CLK_CG0_0,(enable) & 0x1) |
+                    FIELD_BUILD(PIPE_SYS_EMMC_AHB_CLK_CLK_CG0_1,(enable) & 0x1) |
+                    FIELD_BUILD(PIPE_SYS_SGETH1_AHB_CLK_CLK_CG0_3,(enable) & 0x1) |
                     FIELD_BUILD(PIPE_SYS_SGETH2_AHB_CLK_CLK_CG0_4,(enable) & 0x1);
 }
 
 /* ==== inlined from driver/dig_top_sys_drv.c (renamed, static) ==== */
-static void pll_demo_dig_top_sys_clk_cfg(uint32_t axi_src,uint32_t apb0_src,uint32_t apb1_src,uint32_t axi_div,uint32_t apb0_div,uint32_t apb1_div)
+static void pll_demo_dig_top_sys_clk_cfg_lock(uint32_t axi_src,uint32_t apb0_src,uint32_t apb1_src,uint32_t axi_div,uint32_t apb0_div,uint32_t apb1_div)
 {
-    REG_FIELD_WR(CPU1_SYS_CFG->TOP_SYS_CFG_REG1,TOP_SYS_SYS0_APB_CLK_CLK_DEGLITCH_SW3,1<<(apb0_src-1));
-    REG_FIELD_WR(CPU1_SYS_CFG->TOP_SYS_CFG_REG3,TOP_SYS_SYS1_APB_CLK_CLK_DEGLITCH_SW3,1<<(apb1_src-1));
-    REG_FIELD_WR(CPU1_SYS_CFG->TOP_SYS_CFG_REG2,TOP_SYS_AXI_CLK_CLK_DEGLITCH_SW3,1<<(axi_src-1));
-    REG_FIELD_WR(CPU1_SYS_CFG->TOP_SYS_CFG_REG1,TOP_SYS_SYS0_APB_CLK_CLK_DIV0_DIV4,apb0_div);
-    REG_FIELD_WR(CPU1_SYS_CFG->TOP_SYS_CFG_REG3,TOP_SYS_SYS1_APB_CLK_CLK_DIV0_DIV4,apb1_div);
-    REG_FIELD_WR(CPU1_SYS_CFG->TOP_SYS_CFG_REG2,TOP_SYS_AXI_CLK_CLK_DIV0_DIV4,axi_div);
+    REG_FIELD_WR(TOP_DIG_CFG->TOP_SYS_CFG_REG1,TOP_SYS_SYS0_APB_CLK_CLK_DEGLITCH_SW3,1<<(apb0_src-1));
+    REG_FIELD_WR(TOP_DIG_CFG->TOP_SYS_CFG_REG3,TOP_SYS_SYS1_APB_CLK_CLK_DEGLITCH_SW3,1<<(apb1_src-1));
+    REG_FIELD_WR(TOP_DIG_CFG->TOP_SYS_CFG_REG2,TOP_SYS_AXI_CLK_CLK_DEGLITCH_SW3,1<<(axi_src-1));
+    REG_FIELD_WR(TOP_DIG_CFG->TOP_SYS_CFG_REG1,TOP_SYS_SYS0_APB_CLK_CLK_DIV0_DIV4,apb0_div);
+    REG_FIELD_WR(TOP_DIG_CFG->TOP_SYS_CFG_REG3,TOP_SYS_SYS1_APB_CLK_CLK_DIV0_DIV4,apb1_div);
+    REG_FIELD_WR(TOP_DIG_CFG->TOP_SYS_CFG_REG2,TOP_SYS_AXI_CLK_CLK_DIV0_DIV4,axi_div);
 }
 
 /* ==== inlined from driver/dig_top_sys_drv.c (renamed, static) ==== */
-static void pll_demo_dig_top_sys_clk_enable(uint32_t enable)
+static void pll_demo_dig_top_sys_clk_enable_lock(uint32_t enable)
 {
     int rdata;
-    rdata = CPU1_SYS_CFG -> TOP_SYS_CFG_REG1;
-    CPU1_SYS_CFG -> TOP_SYS_CFG_REG1 = (rdata & 0xFFE) |
+    rdata = TOP_DIG_CFG->TOP_SYS_CFG_REG1;
+    TOP_DIG_CFG->TOP_SYS_CFG_REG1 = (rdata & 0xFFE) |
                                    FIELD_BUILD(TOP_SYS_SYS0_APB_CLK_CLK_CG0_0, (enable) & 0x1) |
                                    FIELD_BUILD(TOP_SYS_ANA_PIPE_CFG_APB_CLK_CLK_CG0_1, (enable ) & 0x1) |
                                    FIELD_BUILD(TOP_SYS_ANA_TOP_CRG_CFG_APB_CLK_CLK_CG0_2, (enable) & 0x1) |
@@ -1024,19 +1025,21 @@ static void pll_demo_dig_top_sys_clk_enable(uint32_t enable)
                                    FIELD_BUILD(TOP_SYS_PCIE0_PHY_APB_CLK_CLK_CG0_4, (enable) & 0x1) |
                                    FIELD_BUILD(TOP_SYS_PCIE1_PHY_APB_CLK_CLK_CG0_5, (enable) & 0x1) |
                                    FIELD_BUILD(TOP_SYS_PCIE2_PHY_APB_CLK_CLK_CG0_6, (enable) & 0x1) |
-                                   FIELD_BUILD(TOP_SYS_ANA_CPU_CFG_APB_CLK_CLK_CG0_7, (enable) & 0x1)|
-                                   FIELD_BUILD(TOP_SYS_DPSG0_APB_CLK_CLK_CG0_8, (enable) & 0x1)|
+                                   FIELD_BUILD(TOP_SYS_ANA_CPU_CFG_APB_CLK_CLK_CG0_7, (enable) & 0x1) |
+                                   FIELD_BUILD(TOP_SYS_DPSG0_APB_CLK_CLK_CG0_8, (enable) & 0x1) |
                                    FIELD_BUILD(TOP_SYS_DPSG1_APB_CLK_CLK_CG0_9, (enable) & 0x1);
-    rdata = CPU1_SYS_CFG -> TOP_SYS_CFG_REG2;
-    CPU1_SYS_CFG -> TOP_SYS_CFG_REG2 =  (rdata & 0xFFE)|
+
+    rdata = TOP_DIG_CFG->TOP_SYS_CFG_REG2;
+    TOP_DIG_CFG->TOP_SYS_CFG_REG2 = (rdata & 0xFFE) |
                     FIELD_BUILD(TOP_SYS_AXI_CLK_CLK_CG0,(enable) & 0x1);
-    rdata = CPU1_SYS_CFG -> TOP_SYS_CFG_REG3;
-    CPU1_SYS_CFG -> TOP_SYS_CFG_REG3 = (rdata & 0xFFE) |
+
+    rdata = TOP_DIG_CFG->TOP_SYS_CFG_REG3;
+    TOP_DIG_CFG->TOP_SYS_CFG_REG3 = (rdata & 0xFFE) |
                                    FIELD_BUILD(TOP_SYS_SYS1_APB_CLK_CLK_CG0_0, (enable) & 0x1) |
                                    FIELD_BUILD(TOP_SYS_ANA_PERIPH_CFG_APB_CLK_CLK_CG0_1, (enable ) & 0x1) |
                                    FIELD_BUILD(TOP_SYS_USB300_PHY_APB_CLK_CLK_CG0_2, (enable ) & 0x1) |
                                    FIELD_BUILD(TOP_SYS_USB301_PHY_APB_CLK_CLK_CG0_3, (enable ) & 0x1) |
-                                   FIELD_BUILD(TOP_SYS_WDT5_APB_CLK_CLK_CG0_4, (enable) & 0x1)|
+                                   FIELD_BUILD(TOP_SYS_WDT5_APB_CLK_CLK_CG0_4, (enable) & 0x1) |
                                    FIELD_BUILD(TOP_SYS_TOP_DIG_CFG_APB_CLK_CLK_CG0_5, (enable ) & 0x1);
 }
 
@@ -1089,23 +1092,66 @@ static void pll_demo_cpu1_sys_clk_enable(uint32_t enable1,uint32_t enable2)
                         FIELD_BUILD(CPU1_CFG_C908_CACHE_APB_CLK_CLK_CG0_18, (enable2 ) & 0x1);
 }
 
-/* 完整时钟 bring-up（默认 c908 跑 1G）：PLL -> 总线时钟 -> 门控 -> c908 复位释放 */
-void cmu910_clk_bringup(void)
+/* 各子系统配置窗口切到本地窗口；CPU1 保持由 CPU0_SYS_CFG 窗口控制 */
+void cmu910_sys_cfg_lock(void)
 {
-    pll_en_full(1333, 25, 25, 1);               /* 1. PLL：APLL=1333M, VPLL=25M, DPLL=700M + 等锁定 */
-    e906_clk_cfg(3, 2, 2, 2, 2, 0, 0, 0, 0, 0); /* 2. e906 总线时钟（ahb/apb 400M） */
-    c908_1g_demo();                             /* 3. c908 跑 1G（选频 + MEM ema2 + 门控） */
-    e906_clk_enable(1, 1, 1);                   /* 4. e906 门控使能 */
-    c908_boot(BOOT_AXI_SRAM);                   /* 5. 释放 c908 复位并启动 */
+    DDR_SYS_CFG->DDR_SYS_CFG_LOCK = 0x1U;
+    PIPE_SYS_CFG->PIPE_SYS_CFG_LOCK = 0x1U;
+    PERIPH_SYS_CFG->PERIPH_SYS_CFG_LOCK = 0x1U;
+    TOP_DIG_CFG->TOP_SYS_CFG_LOCK = 0x1U;
 }
 
-/* 完整时钟 bring-up（c908 跑 800M）：
+static void pll_demo_ddr_clk_finalize(void)
+{
+    DDR_SYS_CFG->CLK_DDRMC_CLK_CG0_REG = 0x0U;
+    DDR_SYS_CFG->CLK_DDRMC_D2_CLK_CG0_REG = 0x0U;
+    DDR_SYS_CFG->CLK_DDRMC_REF_CLK_CG0_REG = 0x0U;
+    DDR_SYS_CFG->CLK_DDRPHY_1X_IN_CLK_CG0_REG = 0x0U;
+    DDR_SYS_CFG->CLK_DDRPHY_4X_IN_CLK_CG0_REG = 0x0U;
 
- * PLL -> E906/总线时钟源/分频 -> IP 选源/分频 + IP clk gate -> E906 门控
+    /* DDR refresh 时钟 50 MHz */
+    DDR_SYS_CFG->CLK_DDRMC_REF_CLK_DEGLITCH_SW2_REG = 0x2U;
 
- * -> C908 800M 选频/门控 -> 最后启动 C908
-    */
-void cmu910_clk_bringup_800m(void)
+#if ((DDR_DATA_RATE_2800M == 1) || (DDR_DATA_RATE_3200M == 1))
+    DDR_SYS_CFG->CLK_DDRMC_CLK_DEGLITCH_SW4_REG = 0x8U;
+    DDR_SYS_CFG->CLK_DDRMC_D2_CLK_DEGLITCH_SW4_REG = 0x8U;
+    DDR_SYS_CFG->CLK_DDRPHY_1X_IN_CLK_DEGLITCH_SW4_REG = 0x8U;
+#elif (DDR_DATA_RATE_2400M == 1)
+    DDR_SYS_CFG->CLK_DDRMC_CLK_DEGLITCH_SW4_REG = 0x2U;
+    DDR_SYS_CFG->CLK_DDRMC_D2_CLK_DEGLITCH_SW4_REG = 0x2U;
+    DDR_SYS_CFG->CLK_DDRPHY_1X_IN_CLK_DEGLITCH_SW4_REG = 0x2U;
+#elif ((DDR_DATA_RATE_1600M == 1) || (DDR_DATA_RATE_2666M == 1))
+    DDR_SYS_CFG->CLK_DDRMC_CLK_DEGLITCH_SW4_REG = 0x4U;
+    DDR_SYS_CFG->CLK_DDRMC_D2_CLK_DEGLITCH_SW4_REG = 0x4U;
+    DDR_SYS_CFG->CLK_DDRPHY_1X_IN_CLK_DEGLITCH_SW4_REG = 0x4U;
+#endif
+
+    DDR_SYS_CFG->CLK_DDRMC_CLK_CG0_REG = 0x1U;
+    DDR_SYS_CFG->CLK_DDRMC_D2_CLK_CG0_REG = 0x1U;
+    DDR_SYS_CFG->CLK_DDRMC_REF_CLK_CG0_REG = 0x1U;
+    DDR_SYS_CFG->CLK_DDRPHY_1X_IN_CLK_CG0_REG = 0x1U;
+}
+
+/* lock=1 本地窗口路径：c908 跑 1G */
+void cmu910_clk_bringup_lock(void)
+{
+    pll_en_full(1333, 25, 25, 1);
+    e906_clk_cfg(3, 2, 2, 2, 2, 0, 0, 0, 0, 0);
+
+    cmu910_sys_cfg_lock();
+
+    pll_demo_ddr_sys_clk_cfg_lock(3, 2, 0, 0);
+    pll_demo_periph_sys_clk_cfg_lock(2, 2, 3, 3, 0, 0, 1, 1);
+    pll_demo_pipe_sys_clk_cfg_lock(3, 2, 3, 0, 0, 0);
+    pll_demo_dig_top_sys_clk_cfg_lock(3, 3, 3, 0, 3, 3);
+
+    c908_clk_1g();
+    pll_demo_open_all_ip_clk();
+    c908_boot(BOOT_AXI_SRAM);
+}
+
+/* lock=1 本地窗口路径：c908 跑 800M */
+void cmu910_clk_bringup_800m_lock(void)
 {
 #if ((DDR_DATA_RATE_1600M == 1) || (DDR_DATA_RATE_2400M == 1) || (DDR_DATA_RATE_3200M == 1))
     pll_en_full(800, 891, 25, 3);
@@ -1115,48 +1161,18 @@ void cmu910_clk_bringup_800m(void)
     pll_en_full(800, 891, 25, 0);
 #endif
 
-   /* 1. E906 + 各子系统总线选源/分频（bringup 统一配置，main 不再重复调用） */
-   e906_clk_cfg(3, 2, 2, 2, 2, 0, 0, 0, 0, 0); /* E906: ahb=3(clk_cpll_400m/400M) apb0~3=2(clk_bpll_333m/333M)；div=0/0/0/0(div=N=>/(N+1)，0=÷1) */
-   pll_demo_ddr_sys_clk_cfg(3,2,0,0);           /* axi=3(400M)/apb=2(200M)，div=0/0 */
-   pll_demo_periph_sys_clk_cfg(2,2,3,3,0,0,1,1);/* axi=2(BPLL 333M)/ahb=2(BPLL 333M)/apb1=3(CPLL 400M/2=200M)/apb0=3(CPLL 400M/2=200M)，div=0/0/1/1 */
-   pll_demo_pipe_sys_clk_cfg(3,2,3,0,0,0);      /* axi=3(CPLL 400M)/ahb=2(BPLL 333M)/apb=3(CPLL 400M)，div=0/0/0 */
-   pll_demo_dig_top_sys_clk_cfg(3,3,3,0,3,3);   /* axi=3(400M)/apb0=3/apb1=3(100M)，div=0/3/3 */
+    e906_clk_cfg(3, 2, 2, 2, 2, 0, 0, 0, 0, 0);
 
-   /* 2. C908 800M 选频（纯选频/分频，不含门控；须在 open_all_ip_clk 开门控之前完成） */
-   c908_clk_800m();
+    cmu910_sys_cfg_lock();
 
-   /* 3. 逐 IP 选源/分频（Phase 1）-> 打开 IP clk gate（Phase 2） */
-   pll_demo_open_all_ip_clk();
+    pll_demo_ddr_sys_clk_cfg_lock(3, 2, 0, 0);
+    pll_demo_periph_sys_clk_cfg_lock(2, 2, 3, 3, 0, 0, 1, 1);
+    pll_demo_pipe_sys_clk_cfg_lock(3, 2, 3, 0, 0, 0);
+    pll_demo_dig_top_sys_clk_cfg_lock(3, 3, 3, 0, 3, 3);
 
-   /* 4. 最后启动 C908（释放复位） */
-//    c908_boot(BOOT_AXI_SRAM);
+    c908_clk_800m();
+    pll_demo_open_all_ip_clk();
 
-    // 关 clock gate 
-    DDR_SYS_CFG->CLK_DDRMC_CLK_CG0_REG        = 0x0;
-    DDR_SYS_CFG->CLK_DDRMC_D2_CLK_CG0_REG     = 0x0;
-    DDR_SYS_CFG->CLK_DDRMC_REF_CLK_CG0_REG    = 0x0;
-    DDR_SYS_CFG->CLK_DDRPHY_1X_IN_CLK_CG0_REG = 0x0;
-    DDR_SYS_CFG->CLK_DDRPHY_4X_IN_CLK_CG0_REG = 0x0;
-    // DDR Reflush 时钟 50M 
-    DDR_SYS_CFG->CLK_DDRMC_REF_CLK_DEGLITCH_SW2_REG  = 0x2;
-
-#if ((DDR_DATA_RATE_2800M == 1) || (DDR_DATA_RATE_3200M == 1))
-    DDR_SYS_CFG->CLK_DDRMC_CLK_DEGLITCH_SW4_REG      = 0x8;
-    DDR_SYS_CFG->CLK_DDRMC_D2_CLK_DEGLITCH_SW4_REG   = 0x8;
-    DDR_SYS_CFG->CLK_DDRPHY_1X_IN_CLK_DEGLITCH_SW4_REG = 0x8;
-#elif ((DDR_DATA_RATE_2400M == 1))
-    DDR_SYS_CFG->CLK_DDRMC_CLK_DEGLITCH_SW4_REG      = 0x2;
-    DDR_SYS_CFG->CLK_DDRMC_D2_CLK_DEGLITCH_SW4_REG   = 0x2;
-    DDR_SYS_CFG->CLK_DDRPHY_1X_IN_CLK_DEGLITCH_SW4_REG = 0x2;
-#elif ((DDR_DATA_RATE_1600M == 1) || (DDR_DATA_RATE_2666M == 1))
-    DDR_SYS_CFG->CLK_DDRMC_CLK_DEGLITCH_SW4_REG      = 0x4;
-    DDR_SYS_CFG->CLK_DDRMC_D2_CLK_DEGLITCH_SW4_REG   = 0x4;
-    DDR_SYS_CFG->CLK_DDRPHY_1X_IN_CLK_DEGLITCH_SW4_REG = 0x4;
-#endif
-
-    // 开 clock gate
-    DDR_SYS_CFG->CLK_DDRMC_CLK_CG0_REG        = 0x1;
-    DDR_SYS_CFG->CLK_DDRMC_D2_CLK_CG0_REG     = 0x1;
-    DDR_SYS_CFG->CLK_DDRMC_REF_CLK_CG0_REG    = 0x1;
-    DDR_SYS_CFG->CLK_DDRPHY_1X_IN_CLK_CG0_REG = 0x1;
+    /* 暂不释放 C908 复位 */
+    pll_demo_ddr_clk_finalize();
 }

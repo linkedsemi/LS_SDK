@@ -228,8 +228,11 @@ void c908_1g_demo(void);    /* = c908_clk_1g()   + c908_clk_enable(1,1) */
    __attribute__((weak)) void c908_boot(uint32_t boot_type);   /* boot_type ∈ {BOOT_AXI_SRAM, BOOT_DDR} */
 
 /* 完整时钟 bring-up：PLL -> 总线时钟 -> 门控 -> c908 复位释放 */
-void cmu910_clk_bringup(void);         /* 默认 c908 跑 1G */
-void cmu910_clk_bringup_800m(void);    /* c908 跑 800M */
+void cmu910_clk_bringup_lock(void);    /* lock=1 本地窗口，c908 跑 1G */
+void cmu910_clk_bringup_800m_lock(void); /* lock=1 本地窗口，c908 跑 800M */
+
+/* 将 DDR/PERIPH/PIPE/TOP_DIG 的配置窗口切到各子系统本地窗口 */
+void cmu910_sys_cfg_lock(void);
 
 #ifdef __cplusplus
 }
