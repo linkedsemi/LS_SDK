@@ -20,7 +20,7 @@
 #include "ls_dbg.h"
 #include "hal_flash_int.h"
 #include "field_manipulate.h"
-// #include "ls_msp_qspiv2.h"
+#include "ls_msp_iwdg.h"
 extern uint32_t __next_ram_size;
 struct boot_otp otp_cfg;
 
@@ -669,6 +669,16 @@ void platform_init()
     HAL_LSCRC_Init();
 }
 
+#define BOOT_WDT_LOAD  (100u * 16384u)   /* 示例：16 s @ 16384 Hz */
+static void boot_wdt_arm(uint32_t load)
+{
+    disable_global_irq();
+    SEC_IWDG->IWDT_CTRL = 0u;                       /* 先停表才允许改 LOAD */
+    SEC_IWDG->IWDT_LOAD = load;
+    SEC_IWDG->IWDT_CTRL = IWDT_RST_EN_MASK | IWDT_EN_MASK;
+    enable_global_irq();
+}
+
 int main()
 {
     platform_init();
@@ -774,7 +784,7 @@ int main()
             char c[16];
 
             LOG_W("slot %c did not confirm in %u attempts, switching to slot %c",
-                  target, tries, next);
+                  target, BOOT_MAX_SLOT_TRIES, next);
             target = next;
             tries = 0;
             /* t must be filled from the NEW target, after the assignment above.
@@ -819,6 +829,11 @@ int main()
               tries, (unsigned)BOOT_MAX_SLOT_TRIES);
 
         int first = (target == 'b') ? 1 : 0;
+
+#if 0   /* ROM WDT default timeout is 64s. If want to change the timeout, can use this code. */
+        boot_wdt_arm(BOOT_WDT_LOAD);
+        LOG_I("ROM WDT rearmed to 100s.");
+#endif
 
     while (1) {
         uint32_t exe_addr;
