@@ -1014,13 +1014,125 @@ static void pll_demo_cpu1_sys_clk_enable(uint32_t enable1,uint32_t enable2)
                         FIELD_BUILD(CPU1_CFG_C908_CACHE_APB_CLK_CLK_CG0_18, (enable2 ) & 0x1);
 }
 
+static void ddr_sys_lock_enable()
+{
+    DDR_SYS_CFG->DDR_SYS_CFG_REG1 = CPU1_SYS_CFG->DDR_SYS_CFG_REG1;
+    DDR_SYS_CFG->DDR_SYS_CFG_REG2 = CPU1_SYS_CFG->DDR_SYS_CFG_REG2;
+    DDR_SYS_CFG->DDR_SYS_CRG_DDR_SYS_APB_CLK_TOP_RST_N_REG0 = CPU1_SYS_CFG->DDR_SYS_CRG_DDR_SYS_APB_CLK_TOP_RST_N_REG0;
+    DDR_SYS_CFG->DDR_SYS_CRG_PLL_DDR_CLK_TOP_RST_N_REG0 = CPU1_SYS_CFG->DDR_SYS_CRG_PLL_DDR_CLK_TOP_RST_N_REG0;
+    DDR_SYS_CFG->DDR_SYS_CFG_LOCK = 0x1;
+}
+
+static void pipe_sys_lock_enable()
+{
+    PIPE_SYS_CFG->PIPE_SYS_CFG_REG1 = CPU1_SYS_CFG->PIPE_SYS_CFG_REG1;
+    PIPE_SYS_CFG->PIPE_SYS_CFG_REG2 = CPU1_SYS_CFG->PIPE_SYS_CFG_REG2;
+    PIPE_SYS_CFG->PIPE_SYS_CFG_REG3 = CPU1_SYS_CFG->PIPE_SYS_CFG_REG3;
+    PIPE_SYS_CFG->PIPE_SYS_CRG_AXI_CLK_TOP_RST_N_REG0 = CPU1_SYS_CFG->PIPE_SYS_CRG_AXI_CLK_TOP_RST_N_REG0;
+    PIPE_SYS_CFG->PIPE_SYS_CRG_APB_CLK_TOP_RST_N_REG0 = CPU1_SYS_CFG->PIPE_SYS_CRG_APB_CLK_TOP_RST_N_REG0;
+    PIPE_SYS_CFG->PIPE_SYS_CRG_AHB_CLK_TOP_RST_N_REG0 = CPU1_SYS_CFG->PIPE_SYS_CRG_AHB_CLK_TOP_RST_N_REG0;
+    PIPE_SYS_CFG->PIPE_SYS_CFG_LOCK = 0x1;
+}
+
+static void periph_sys_lock_enable()
+{
+    PERIPH_SYS_CFG->PERIPH_SYS_CFG_REG1 = CPU1_SYS_CFG->PERIPH_SYS_CFG_REG1;
+    PERIPH_SYS_CFG->PERIPH_SYS_CFG_REG2 = CPU1_SYS_CFG->PERIPH_SYS_CFG_REG2;
+    PERIPH_SYS_CFG->PERIPH_SYS_CFG_REG3 = CPU1_SYS_CFG->PERIPH_SYS_CFG_REG3;
+    PERIPH_SYS_CFG->PERIPH_SYS_CFG_REG4 = CPU1_SYS_CFG->PERIPH_SYS_CFG_REG4;
+    PERIPH_SYS_CFG->PERIPH_SYS_CRG_AXI_CLK_TOP_RST_N_REG0 = CPU1_SYS_CFG->PERIPH_SYS_CRG_AXI_CLK_TOP_RST_N_REG0;
+    PERIPH_SYS_CFG->PERIPH_SYS_CRG_SYS0_APB_CLK_TOP_RST_N_REG0 = CPU1_SYS_CFG->PERIPH_SYS_CRG_SYS0_APB_CLK_TOP_RST_N_REG0;
+    PERIPH_SYS_CFG->PERIPH_SYS_CRG_SYS1_APB_CLK_TOP_RST_N_REG0 = CPU1_SYS_CFG->PERIPH_SYS_CRG_SYS1_APB_CLK_TOP_RST_N_REG0;
+    PERIPH_SYS_CFG->PERIPH_SYS_CRG_AHB_CLK_TOP_RST_N_REG0 = CPU1_SYS_CFG->PERIPH_SYS_CRG_AHB_CLK_TOP_RST_N_REG0;
+    PERIPH_SYS_CFG->PERIPH_SYS_CFG_LOCK = 0x1;
+}
+
+static void top_sys_lock_enable()
+{
+    TOP_DIG_CFG->TOP_SYS_CFG_REG1 = CPU1_SYS_CFG->TOP_SYS_CFG_REG1;
+    TOP_DIG_CFG->TOP_SYS_CFG_REG2 = CPU1_SYS_CFG->TOP_SYS_CFG_REG2;
+    TOP_DIG_CFG->TOP_SYS_CFG_REG3 = CPU1_SYS_CFG->TOP_SYS_CFG_REG3;
+    TOP_DIG_CFG->TOP_DIG_CRG_TOP_SYS0_APB_CLK_TOP_RST_N_REG0 = CPU1_SYS_CFG->TOP_DIG_CRG_TOP_SYS0_APB_CLK_TOP_RST_N_REG0;
+    TOP_DIG_CFG->TOP_DIG_CRG_TOP_SYS_AXI_CLK_TOP_RST_N_REG0 = CPU1_SYS_CFG->TOP_DIG_CRG_TOP_SYS_AXI_CLK_TOP_RST_N_REG0;
+    TOP_DIG_CFG->TOP_DIG_CRG_TOP_SYS1_APB_CLK_TOP_RST_N_REG0 = CPU1_SYS_CFG->TOP_DIG_CRG_TOP_SYS1_APB_CLK_TOP_RST_N_REG0;
+    TOP_DIG_CFG->TOP_SYS_CFG_LOCK = 0x1;
+}
+
+static void h2x_reset_enable()
+{
+    REG_FIELD_WR(CPU0_SYS_CFG->CPU1_SYS_ADJUST_BUS_EN, CPU0_SYS_ADJUST_CPU0_CPU1_H2X_AHB_EN, 0x1);
+    REG_FIELD_WR(CPU1_SYS_CFG->CPU1_SYS_ADJUST_BUS_EN, CPU1_SYS_ADJUST_CPU0_CPU1_H2X_AXI_EN, 0x1);
+}
+
+static void x2h_reset_enable()
+{
+    REG_FIELD_WR(CPU0_SYS_CFG->CPU1_SYS_ADJUST_BUS_EN, CPU0_SYS_ADJUST_CPU1_CPU0_X2H_AHB_EN, 0x1);
+    REG_FIELD_WR(CPU1_SYS_CFG->CPU1_SYS_ADJUST_BUS_EN, CPU1_SYS_ADJUST_CPU1_CPU0_X2H_AXI_EN, 0x1);
+}
+
+static void cpu1_reset_enable()
+{
+    CPU1_SYS_CFG->CPU1_SYS_ADJUST_BUS_EN = 0x57f;
+}
+
+static void ddr_reset_enable()
+{
+    DDR_SYS_CFG->ADJUST_ADB400_MST_EN = 0xf;
+}
+
+static void pipe_reset_enable()
+{
+    PIPE_SYS_CFG->PIPE_SYS_ADJUST_ADB400_EN = 0x3f;
+}
+
+static void periph_reset_enable()
+{
+    PERIPH_SYS_CFG->PERIPH_SYS_ADJUST_ADB400_EN = 0x1f;
+}
+
+static void ana_reset_enable()
+{
+    TOP_DIG_CFG->ANA_SYS_ADJUST_ADB400_EN = 0x3;
+}
+
+static void x2h_adjust_enable()
+{
+    REG_FIELD_WR(CPU1_SYS_CFG->X2H_ADJUST_AXI_EN, CPU1_SYS_X2H_ADJUST_AXI_EN, 0x1);
+}
+
+static void h2x_adjust_enable()
+{
+    REG_FIELD_WR(CPU1_SYS_CFG->H2X_ADJUST_AXI_EN, CPU1_SYS_H2X_ADJUST_AXI_EN, 0x1);
+}
+
+static void cpu1_ddr_adjust_enable()
+{
+    DDR_SYS_CFG->ADJUST_ADB400_MST_EN = 0xf;
+    DDR_SYS_CFG->ADJUST_ADB400_MST_AXI_EN = 0x3;
+}
+
+static void cpu1_pipe_adjust_enable()
+{
+    PIPE_SYS_CFG->PIPE_ADJUST_ADB400_MST_AXI_EN = 0x1;
+}
+
+static void cpu1_periph_adjust_enable()
+{
+    PERIPH_SYS_CFG->PERIPH_ADJUST_ADB400_MST_AXI_EN = 0x1;
+}
+
+static void cpu1_ana_adjust_enable()
+{
+    TOP_DIG_CFG->ANA_ADB400_MST_ADJUST_AXI_EN = 0x1;
+}
+
 /* 各子系统配置窗口切到本地窗口；CPU1 保持由 CPU0_SYS_CFG 窗口控制 */
 static void sys_cfg_lock(void)
 {
-    DDR_SYS_CFG->DDR_SYS_CFG_LOCK = 0x1U;
-    PIPE_SYS_CFG->PIPE_SYS_CFG_LOCK = 0x1U;
-    PERIPH_SYS_CFG->PERIPH_SYS_CFG_LOCK = 0x1U;
-    TOP_DIG_CFG->TOP_SYS_CFG_LOCK = 0x1U;
+    ddr_sys_lock_enable();
+    pipe_sys_lock_enable();
+    periph_sys_lock_enable();
+    top_sys_lock_enable();
 }
 
 static void pll_demo_ddr_clk_finalize(void)
@@ -1065,18 +1177,43 @@ void soc_clk_bringup_lock(void)
     pll_en_full(800, 891, 25, 0);
 #endif
 
+    // cpu0_sys clock
     e906_clk_cfg(3, 2, 2, 2, 2, 0, 0, 0, 0, 0);
 
+    // 在 top sys lock 前配置 cpu1_sys 中 top_sys config apb 100M
+    REG_FIELD_WR(CPU1_SYS_CFG->TOP_SYS_CFG_REG1, TOP_SYS_SYS0_APB_CLK_CLK_DIV0_DIV4, 3);
+    REG_FIELD_WR(CPU1_SYS_CFG->TOP_SYS_CFG_REG3, TOP_SYS_SYS1_APB_CLK_CLK_DIV0_DIV4, 3);
+
+    // 除cpu1_sys其余sys自己控制自己的config
     sys_cfg_lock();
 
+    // 分别配置每个sys的总线clock
     pll_demo_ddr_sys_clk_cfg_lock(3, 2, 0, 0);
     pll_demo_periph_sys_clk_cfg_lock(2, 2, 3, 3, 0, 0, 1, 1);
     pll_demo_pipe_sys_clk_cfg_lock(3, 2, 3, 0, 0, 0);
     pll_demo_dig_top_sys_clk_cfg_lock(3, 3, 3, 0, 3, 3);
 
+    //配置cpu1_sys的总线clock
     c908_clk_target();
+    // 打开ip的clock gate
     pll_demo_open_all_ip_clk();
 
     /* 暂不释放 C908 复位 */
     pll_demo_ddr_clk_finalize();
+
+    // 使能异常复位模块
+    h2x_reset_enable();
+    x2h_reset_enable();
+    cpu1_reset_enable();
+    ddr_reset_enable();
+    pipe_reset_enable();
+    periph_reset_enable();
+    ana_reset_enable();
+
+    x2h_adjust_enable();
+    h2x_adjust_enable();
+    cpu1_ddr_adjust_enable();
+    cpu1_pipe_adjust_enable();
+    cpu1_periph_adjust_enable();
+    cpu1_ana_adjust_enable();
 }
