@@ -26,6 +26,11 @@
 
 #include <stdint.h>
 
+/* C908 bring-up target clock: 1 = 1 GHz (default), 0 = 800 MHz. */
+#ifndef C908_CLK_1GHZ_ENABLE
+#define C908_CLK_1GHZ_ENABLE 0
+#endif
+
 #ifdef __cplusplus
 extern "C" {
 #endif
@@ -190,35 +195,8 @@ static inline uint32_t pll_field_rd(uint32_t offset, uint32_t pos, uint32_t mask
 #define BOOT_DDR       1
 
 /* ============================ 对外 API ============================ */
-/* ---- PLL 配置 ---- */
-void apll_div(int sel);                        /* APLL，sel ∈ {1200,1333,1250,800} MHz */
-void bpll_en(void);                            /* BPLL 使能（PD=0） */
-void cpll_en(void);                            /* CPLL 使能（PD=0） */
-void dpll_en(int sel);                         /* DPLL，sel ∈ {0=1325MHz, 1=700MHz, 2=600MHz, 3=800MHz} */
-void vpll_div(int sel, int ref_clk_sel);       /* VPLL，ref_clk_sel ∈ {25,148,74,37,18,24} */
-void pll_en_full(int apll_div_sel, int vpll_div_sel,
-                 int vpll_ref_clk_sel, int dpll_div_sel);  /* 全 PLL + 等锁定（与 pll_div.h 签名一致） */
-
-/* ---- e906 (cpu0) 时钟 ---- */
-/* src 取值: ahb/apb 1=24M/25M, 2=333M, 3=400M；div=N -> /(N+1) */
-void e906_clk_cfg(uint32_t ahb_src, uint32_t apb0_src, uint32_t apb1_src,
-                  uint32_t apb2_src, uint32_t apb3_src,
-                  uint32_t ahb_div, uint32_t apb0_div, uint32_t apb1_div,
-                  uint32_t apb2_div, uint32_t apb3_div);
-
-/* ---- c908 (cpu1) 时钟 ---- */
-/* pll_src: 1=24M, 2=800M, 3=1000M(1G), 4=1200M；ahb/apb src 同 e906 */
-void c908_clk_cfg(uint32_t pll_src, uint32_t ahb_src, uint32_t apb_src,
-                  uint32_t pll_div, uint32_t axi_div, uint32_t ahb_div, uint32_t apb_div);
-
-/* c908 800M 频率分配 */
-void c908_clk_800m(void);   /* pll_src=2 -> PLL 800M / AXI 266M / AHB 400M / APB 333M */
-
-/* 完整时钟 bring-up：PLL -> 总线时钟 -> 门控 -> c908 复位释放 */
-void cmu910_clk_bringup_800m_lock(void); /* lock=1 本地窗口，c908 跑 800M */
-
-/* 将 DDR/PERIPH/PIPE/TOP_DIG 的配置窗口切到各子系统本地窗口 */
-void cmu910_sys_cfg_lock(void);
+/* 完整时钟 bring-up：PLL -> 总线时钟 -> 门控（C908 复位由后续流程释放） */
+void soc_clk_bringup_lock(void); /* lock=1 本地窗口，默认 1G，可由宏切换为 800M */
 
 #ifdef __cplusplus
 }

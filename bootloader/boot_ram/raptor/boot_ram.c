@@ -372,7 +372,7 @@ void boot_ram_start()
 {
     __disable_irq();
     while(LOG_DWUART->USR & DWUART_BUSY_MASK);
-    cmu910_clk_bringup_800m_lock();
+    soc_clk_bringup_lock();
     spi_pin_init();
     spi_ss_in_init();
     REG_FIELD_WR(LOG_DWUART->LCR, DWUART_DLAB, 1);

@@ -115,7 +115,7 @@ static const pll_div_cfg_t *pll_div_lookup(const pll_div_cfg_t *tbl, size_t n, i
     return NULL;
 }
 
-void apll_div(int sel)
+static void apll_div(int sel)
 {
     const pll_div_cfg_t *c = pll_div_lookup(apll_table,
                                             sizeof(apll_table) / sizeof(apll_table[0]),
@@ -128,12 +128,12 @@ void apll_div(int sel)
 }
 
 /* ============================ BPLL / CPLL ============================ */
-void bpll_en(void)
+static void bpll_en(void)
 {
     pll_field_wr(PLL_BPLL_CTL0_OFFSET, PLL_CTL0_PD_POS, PLL_CTL0_PD_MASK, 0u);
 }
 
-void cpll_en(void)
+static void cpll_en(void)
 {
     pll_field_wr(PLL_CPLL_CTL0_OFFSET, PLL_CTL0_PD_POS, PLL_CTL0_PD_MASK, 0u);
 }
@@ -150,7 +150,7 @@ void cpll_en(void)
     { 3,     1,    1,      0x20,      1,       1 },   /* 800 MHz（25M×32/1/1，DDR4-1600） */
    };
 
-void dpll_en(int sel)
+static void dpll_en(int sel)
 {
     const pll_div_cfg_t *c = pll_div_lookup(dpll_table,
                                             sizeof(dpll_table) / sizeof(dpll_table[0]),
@@ -258,7 +258,7 @@ static const vpll_div_cfg_t *vpll_lookup(int ref_clk_sel, int key)
     return dflt;  /* 若该参考时钟也不存在，返回 NULL，调用方不动作 */
 }
 
-void vpll_div(int sel, int ref_clk_sel)
+static void vpll_div(int sel, int ref_clk_sel)
 {
     const vpll_div_cfg_t *c = vpll_lookup(ref_clk_sel, sel);
     if (c != NULL) {
@@ -282,7 +282,7 @@ static int pll_wait_lock(uint32_t ctl0_offset)
 }
 
 /* ============================ 全 PLL 配置 ============================ */
-void pll_en_full(int apll_div_sel, int vpll_div_sel, int vpll_ref_clk_sel, int dpll_div_sel)
+static void pll_en_full(int apll_div_sel, int vpll_div_sel, int vpll_ref_clk_sel, int dpll_div_sel)
 {
     apll_div(apll_div_sel);
     bpll_en();
@@ -303,10 +303,10 @@ void pll_en_full(int apll_div_sel, int vpll_div_sel, int vpll_ref_clk_sel, int d
  * ========================================================================== */
 
 /* ============================ e906 (cpu0) ============================ */
-void e906_clk_cfg(uint32_t ahb_src, uint32_t apb0_src, uint32_t apb1_src,
-                  uint32_t apb2_src, uint32_t apb3_src,
-                  uint32_t ahb_div, uint32_t apb0_div, uint32_t apb1_div,
-                  uint32_t apb2_div, uint32_t apb3_div)
+static void e906_clk_cfg(uint32_t ahb_src, uint32_t apb0_src, uint32_t apb1_src,
+                         uint32_t apb2_src, uint32_t apb3_src,
+                         uint32_t ahb_div, uint32_t apb0_div, uint32_t apb1_div,
+                         uint32_t apb2_div, uint32_t apb3_div)
 {
     field32_wr(CPU0_SYS_CFG_BASE, CPU0_SYS_CFG_REG1_OFFSET, CLK_SW3_POS, CLK_SW3_MASK, 1u << (ahb_src  - 1) | 0x18U);
     field32_wr(CPU0_SYS_CFG_BASE, CPU0_SYS_CFG_REG1_OFFSET, CLK_DIV_POS, CLK_DIV_MASK, ahb_div);
@@ -321,8 +321,8 @@ void e906_clk_cfg(uint32_t ahb_src, uint32_t apb0_src, uint32_t apb1_src,
 }
 
 /* ============================ c908 (cpu1) ============================ */
-void c908_clk_cfg(uint32_t pll_src, uint32_t ahb_src, uint32_t apb_src,
-                  uint32_t pll_div, uint32_t axi_div, uint32_t ahb_div, uint32_t apb_div)
+static void c908_clk_cfg(uint32_t pll_src, uint32_t ahb_src, uint32_t apb_src,
+                         uint32_t pll_div, uint32_t axi_div, uint32_t ahb_div, uint32_t apb_div)
 {
     /* PLL_CPU + AXI (REG2) */
     field32_wr(CPU0_SYS_CFG_BASE, CPU1_SYS_CFG_REG2_OFFSET, CLK_SW4_POS,      CLK_SW4_MASK,      1u << (pll_src - 1));
@@ -336,17 +336,39 @@ void c908_clk_cfg(uint32_t pll_src, uint32_t ahb_src, uint32_t apb_src,
     field32_wr(CPU0_SYS_CFG_BASE, CPU1_SYS_CFG_REG3_OFFSET, CLK_DIV_POS, CLK_DIV_MASK, apb_div);
 }
 
-/* ============================ c908 800M 时钟配置 ============================ */
-void c908_clk_800m(void)
+/* ============================ c908 频点配置 ============================ */
+#if C908_CLK_1GHZ_ENABLE
+static void c908_clk_target(void)
+{
+    /* PLL 1000M / AXI 333M(=1000/3) / AHB 400M / APB 333M */
+    c908_clk_cfg(3, 3, 2, 0, 2, 0, 0);
+
+    /* config MEM ema2 */
+    reg32_wr(CPU1_SYS_CFG_BASE, CORE0_EMA0_OFFSET, 0x12492492u);
+    reg32_wr(CPU1_SYS_CFG_BASE, CORE0_EMA1_OFFSET, 0x12492492u);
+    reg32_wr(CPU1_SYS_CFG_BASE, CORE0_EMA2_OFFSET, 0x492u);
+    reg32_wr(CPU1_SYS_CFG_BASE, CORE1_EMA0_OFFSET, 0x12492492u);
+    reg32_wr(CPU1_SYS_CFG_BASE, CORE1_EMA1_OFFSET, 0x12492492u);
+    reg32_wr(CPU1_SYS_CFG_BASE, CORE1_EMA2_OFFSET, 0x492u);
+    reg32_wr(CPU1_SYS_CFG_BASE, CORE2_EMA0_OFFSET, 0x12492492u);
+    reg32_wr(CPU1_SYS_CFG_BASE, CORE2_EMA1_OFFSET, 0x12492492u);
+    reg32_wr(CPU1_SYS_CFG_BASE, CORE2_EMA2_OFFSET, 0x492u);
+    reg32_wr(CPU1_SYS_CFG_BASE, CORE3_EMA0_OFFSET, 0x12492492u);
+    reg32_wr(CPU1_SYS_CFG_BASE, CORE3_EMA1_OFFSET, 0x12492492u);
+    reg32_wr(CPU1_SYS_CFG_BASE, CORE3_EMA2_OFFSET, 0x492u);
+}
+#else
+static void c908_clk_target(void)
 {
     /* PLL 800M / AXI 400M(=800/2) / AHB 400M / APB 333M */
     c908_clk_cfg(2, 3, 2, 0, 1, 0, 0);
 }
+#endif
 
 /* ============================================================================
 
  * 依赖内联：以下函数原位于 driver/sys_drv.c 与各子系统 driver，
- * 为让软件仅凭 soc_clk.c/.h 即可链接 cmu910_clk_bringup_800m_lock()，
+ * 为让软件仅凭 soc_clk.c/.h 即可链接 soc_clk_bringup_lock()，
  * 将其实现原样复制于此，全部改为 static 并加 pll_demo_ 前缀，
  * 寄存器写 / 位域 / 数值 / 执行顺序与源实现逐条一致，原注释保留。
  * 来源：
@@ -735,7 +757,7 @@ static void pll_demo_ip_clk_gate_cfg(void)
 
  * ============================================================================
 
- * 全片 IP 时钟统一打开（供 cmu910_clk_bringup_800m_lock 调用）。
+ * 全片 IP 时钟统一打开（供 soc_clk_bringup_lock 调用）。
 
  * Phase 1 —— pll_demo_ip_clk_source_cfg()：逐 IP 选源/分频（先全部完成）；
 
@@ -743,7 +765,7 @@ static void pll_demo_ip_clk_gate_cfg(void)
 
  * 不配置任何总线级选源/分频，不写 CPU1 PLL 源，不调用 all_sys_bus_clk_fast()，
 
- * 因此不会破坏 bringup 的 C908 800M 频点。
+ * 因此不会破坏 bringup 已配置的 C908 频点。
 
  * PCIe PHY 配置/复位释放默认不执行；需要时定义 OPEN_ALL_IP_CLK_PCIE_CFG。
 
@@ -993,7 +1015,7 @@ static void pll_demo_cpu1_sys_clk_enable(uint32_t enable1,uint32_t enable2)
 }
 
 /* 各子系统配置窗口切到本地窗口；CPU1 保持由 CPU0_SYS_CFG 窗口控制 */
-void cmu910_sys_cfg_lock(void)
+static void sys_cfg_lock(void)
 {
     DDR_SYS_CFG->DDR_SYS_CFG_LOCK = 0x1U;
     PIPE_SYS_CFG->PIPE_SYS_CFG_LOCK = 0x1U;
@@ -1032,8 +1054,8 @@ static void pll_demo_ddr_clk_finalize(void)
     DDR_SYS_CFG->CLK_DDRPHY_1X_IN_CLK_CG0_REG = 0x1U;
 }
 
-/* lock=1 本地窗口路径：c908 跑 800M */
-void cmu910_clk_bringup_800m_lock(void)
+/* lock=1 本地窗口路径：默认 c908 跑 1G，禁用 C908_CLK_1GHZ_ENABLE 时跑 800M */
+void soc_clk_bringup_lock(void)
 {
 #if ((DDR_DATA_RATE_1600M == 1) || (DDR_DATA_RATE_2400M == 1) || (DDR_DATA_RATE_3200M == 1))
     pll_en_full(800, 891, 25, 3);
@@ -1045,14 +1067,14 @@ void cmu910_clk_bringup_800m_lock(void)
 
     e906_clk_cfg(3, 2, 2, 2, 2, 0, 0, 0, 0, 0);
 
-    cmu910_sys_cfg_lock();
+    sys_cfg_lock();
 
     pll_demo_ddr_sys_clk_cfg_lock(3, 2, 0, 0);
     pll_demo_periph_sys_clk_cfg_lock(2, 2, 3, 3, 0, 0, 1, 1);
     pll_demo_pipe_sys_clk_cfg_lock(3, 2, 3, 0, 0, 0);
     pll_demo_dig_top_sys_clk_cfg_lock(3, 3, 3, 0, 3, 3);
 
-    c908_clk_800m();
+    c908_clk_target();
     pll_demo_open_all_ip_clk();
 
     /* 暂不释放 C908 复位 */
