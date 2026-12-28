@@ -6,6 +6,8 @@
 extern "C" {
 #endif
 
+#define PERIPH_SYS_CFG ((reg_periph_sys_t *)REG_PERIPH_SYS_CFG_BASE)
+
 typedef struct
 {
     volatile uint32_t USB20_UTMI_SEL; //0x0
