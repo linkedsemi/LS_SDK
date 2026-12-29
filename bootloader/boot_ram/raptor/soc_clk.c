@@ -506,13 +506,9 @@ static void pll_demo_ip_clk_source_cfg(void)
     PERIPH_SYS_CFG->USB300_UTMI_CLK_CLK_DEGLITCH_SW4_REG = 0x1;
     PERIPH_SYS_CFG->USB301_UTMI_CLK_CLK_DEGLITCH_SW4_REG = 0x1;
 
-    /* ---- DDR 独立 IP 选源/分频 ---- */
-    DDR_SYS_CFG->CLK_DDRMC_REF_CLK_DEGLITCH_SW2_REG = 0x12;
+    /* ---- DDR 其他独立 IP 选源/分频 ---- */
     DDR_SYS_CFG->WDT2_LRC_CLK_CLK_DEGLITCH_SW2_REG = 0x12;
     DDR_SYS_CFG->CLK_DDRPHY_4X_IN_CLK_DEGLITCH_SW4_REG = 0x1;
-    DDR_SYS_CFG->CLK_DDRPHY_1X_IN_CLK_DEGLITCH_SW4_REG = 0x1;
-    DDR_SYS_CFG->CLK_DDRMC_CLK_DEGLITCH_SW4_REG = 0x1;
-    DDR_SYS_CFG->CLK_DDRMC_D2_CLK_DEGLITCH_SW4_REG = 0x1;
 
     /* ---- TOP 独立 IP 选源/分频 ---- */
     TOP_DIG_CFG->WDT5_LRC_CLK_CLK_DEGLITCH_SW2_REG = 0x12;
@@ -725,12 +721,7 @@ static void pll_demo_ip_clk_gate_cfg(void)
     PERIPH_SYS_CFG->VIRTUAL_USB0_CLK_CLK_CG0_REG = 0x1;
     PERIPH_SYS_CFG->VIRTUAL_USB1_CLK_CLK_CG0_REG = 0x1;
 
-    /* ---- DDR 独立 IP 时钟 CG0（6 个） ---- */
-    DDR_SYS_CFG->CLK_DDRPHY_4X_IN_CLK_CG0_REG = 0x1;
-    DDR_SYS_CFG->CLK_DDRPHY_1X_IN_CLK_CG0_REG = 0x1;
-    DDR_SYS_CFG->CLK_DDRMC_CLK_CG0_REG = 0x1;
-    DDR_SYS_CFG->CLK_DDRMC_D2_CLK_CG0_REG = 0x1;
-    DDR_SYS_CFG->CLK_DDRMC_REF_CLK_CG0_REG = 0x1;
+    /* ---- DDR WDT2 独立 IP 时钟 CG0（其余由 pll_demo_ddr_ip_clk_cfg 配置） ---- */
     DDR_SYS_CFG->WDT2_LRC_CLK_CLK_CG0_REG = 0x1;
 
     /* ---- TOP 独立 IP 时钟 CG0（1 个） ---- */
@@ -1133,14 +1124,8 @@ static void sys_cfg_lock(void)
     top_sys_lock_enable();
 }
 
-static void pll_demo_ddr_clk_finalize(void)
+static void pll_demo_ddr_ip_clk_cfg(void)
 {
-    DDR_SYS_CFG->CLK_DDRMC_CLK_CG0_REG = 0x0U;
-    DDR_SYS_CFG->CLK_DDRMC_D2_CLK_CG0_REG = 0x0U;
-    DDR_SYS_CFG->CLK_DDRMC_REF_CLK_CG0_REG = 0x0U;
-    DDR_SYS_CFG->CLK_DDRPHY_1X_IN_CLK_CG0_REG = 0x0U;
-    DDR_SYS_CFG->CLK_DDRPHY_4X_IN_CLK_CG0_REG = 0x0U;
-
     /* DDR refresh 时钟 50 MHz */
     DDR_SYS_CFG->CLK_DDRMC_REF_CLK_DEGLITCH_SW2_REG = 0x2U;
 
@@ -1193,7 +1178,7 @@ void soc_clk_bringup_lock(void)
     pll_demo_open_all_ip_clk();
 
     /* 暂不释放 C908 复位 */
-    pll_demo_ddr_clk_finalize();
+    pll_demo_ddr_ip_clk_cfg();
 
     // 使能异常复位模块
     exception_reset_enable();
