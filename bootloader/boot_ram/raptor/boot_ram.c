@@ -374,6 +374,8 @@ void boot_ram_start()
     while(LOG_DWUART->USR & DWUART_BUSY_MASK);
     soc_clk_bringup_lock();
     spi_pin_init();
+    CPU1_SYS_CFG->FWSPI_SSI_CLK_CLK_DEGLITCH_SW3_REG = 0x4;
+    CPU1_SYS_CFG->FWSPI_SSI_CLK_CLK_CG0_REG = 0x1;
     spi_ss_in_init();
     REG_FIELD_WR(LOG_DWUART->LCR, DWUART_DLAB, 1);
     LOG_DWUART->DLF = 0;
