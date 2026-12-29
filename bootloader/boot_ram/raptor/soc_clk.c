@@ -931,21 +931,27 @@ static void pll_demo_pipe_sys_clk_enable_lock(uint32_t enable)
 /* ==== inlined from driver/dig_top_sys_drv.c (renamed, static) ==== */
 static void pll_demo_dig_top_sys_clk_cfg_lock(uint32_t axi_src,uint32_t apb0_src,uint32_t apb1_src,uint32_t axi_div,uint32_t apb0_div,uint32_t apb1_div)
 {
+    /* Step 1: configure dividers before switching clock sources. */
     MODIFY_REG(TOP_DIG_CFG->TOP_SYS_CFG_REG1,
-               TOP_SYS_SYS0_APB_CLK_CLK_DEGLITCH_SW3_MASK |
                TOP_SYS_SYS0_APB_CLK_CLK_DIV0_DIV4_MASK,
-               ((1U << (apb0_src - 1)) << TOP_SYS_SYS0_APB_CLK_CLK_DEGLITCH_SW3_POS) |
-               (apb0_div << TOP_SYS_SYS0_APB_CLK_CLK_DIV0_DIV4_POS));
+               apb0_div << TOP_SYS_SYS0_APB_CLK_CLK_DIV0_DIV4_POS);
     MODIFY_REG(TOP_DIG_CFG->TOP_SYS_CFG_REG3,
-               TOP_SYS_SYS1_APB_CLK_CLK_DEGLITCH_SW3_MASK |
                TOP_SYS_SYS1_APB_CLK_CLK_DIV0_DIV4_MASK,
-               ((1U << (apb1_src - 1)) << TOP_SYS_SYS1_APB_CLK_CLK_DEGLITCH_SW3_POS) |
-               (apb1_div << TOP_SYS_SYS1_APB_CLK_CLK_DIV0_DIV4_POS));
+               apb1_div << TOP_SYS_SYS1_APB_CLK_CLK_DIV0_DIV4_POS);
     MODIFY_REG(TOP_DIG_CFG->TOP_SYS_CFG_REG2,
-               TOP_SYS_AXI_CLK_CLK_DEGLITCH_SW3_MASK |
                TOP_SYS_AXI_CLK_CLK_DIV0_DIV4_MASK,
-               ((1U << (axi_src - 1)) << TOP_SYS_AXI_CLK_CLK_DEGLITCH_SW3_POS) |
-               (axi_div << TOP_SYS_AXI_CLK_CLK_DIV0_DIV4_POS));
+               axi_div << TOP_SYS_AXI_CLK_CLK_DIV0_DIV4_POS);
+
+    /* Step 2: switch clock sources to the configured dividers. */
+    MODIFY_REG(TOP_DIG_CFG->TOP_SYS_CFG_REG1,
+               TOP_SYS_SYS0_APB_CLK_CLK_DEGLITCH_SW3_MASK,
+               (1U << (apb0_src - 1)) << TOP_SYS_SYS0_APB_CLK_CLK_DEGLITCH_SW3_POS);
+    MODIFY_REG(TOP_DIG_CFG->TOP_SYS_CFG_REG3,
+               TOP_SYS_SYS1_APB_CLK_CLK_DEGLITCH_SW3_MASK,
+               (1U << (apb1_src - 1)) << TOP_SYS_SYS1_APB_CLK_CLK_DEGLITCH_SW3_POS);
+    MODIFY_REG(TOP_DIG_CFG->TOP_SYS_CFG_REG2,
+               TOP_SYS_AXI_CLK_CLK_DEGLITCH_SW3_MASK,
+               (1U << (axi_src - 1)) << TOP_SYS_AXI_CLK_CLK_DEGLITCH_SW3_POS);
 }
 
 /* ==== inlined from driver/dig_top_sys_drv.c (renamed, static) ==== */
@@ -1026,51 +1032,6 @@ static void pll_demo_cpu1_sys_clk_enable(uint32_t enable1,uint32_t enable2)
     MODIFY_REG(CPU0_SYS_CFG->CPU1_SYS_CFG_REG3, mask, enable2 ? mask : 0U);
 }
 
-static void ddr_sys_lock_enable()
-{
-    DDR_SYS_CFG->DDR_SYS_CFG_REG1 = CPU1_SYS_CFG->DDR_SYS_CFG_REG1;
-    DDR_SYS_CFG->DDR_SYS_CFG_REG2 = CPU1_SYS_CFG->DDR_SYS_CFG_REG2;
-    DDR_SYS_CFG->DDR_SYS_CRG_DDR_SYS_APB_CLK_TOP_RST_N_REG0 = CPU1_SYS_CFG->DDR_SYS_CRG_DDR_SYS_APB_CLK_TOP_RST_N_REG0;
-    DDR_SYS_CFG->DDR_SYS_CRG_PLL_DDR_CLK_TOP_RST_N_REG0 = CPU1_SYS_CFG->DDR_SYS_CRG_PLL_DDR_CLK_TOP_RST_N_REG0;
-    DDR_SYS_CFG->DDR_SYS_CFG_LOCK = 0x1;
-}
-
-static void pipe_sys_lock_enable()
-{
-    PIPE_SYS_CFG->PIPE_SYS_CFG_REG1 = CPU1_SYS_CFG->PIPE_SYS_CFG_REG1;
-    PIPE_SYS_CFG->PIPE_SYS_CFG_REG2 = CPU1_SYS_CFG->PIPE_SYS_CFG_REG2;
-    PIPE_SYS_CFG->PIPE_SYS_CFG_REG3 = CPU1_SYS_CFG->PIPE_SYS_CFG_REG3;
-    PIPE_SYS_CFG->PIPE_SYS_CRG_AXI_CLK_TOP_RST_N_REG0 = CPU1_SYS_CFG->PIPE_SYS_CRG_AXI_CLK_TOP_RST_N_REG0;
-    PIPE_SYS_CFG->PIPE_SYS_CRG_APB_CLK_TOP_RST_N_REG0 = CPU1_SYS_CFG->PIPE_SYS_CRG_APB_CLK_TOP_RST_N_REG0;
-    PIPE_SYS_CFG->PIPE_SYS_CRG_AHB_CLK_TOP_RST_N_REG0 = CPU1_SYS_CFG->PIPE_SYS_CRG_AHB_CLK_TOP_RST_N_REG0;
-    PIPE_SYS_CFG->PIPE_SYS_CFG_LOCK = 0x1;
-}
-
-static void periph_sys_lock_enable()
-{
-    PERIPH_SYS_CFG->PERIPH_SYS_CFG_REG1 = CPU1_SYS_CFG->PERIPH_SYS_CFG_REG1;
-    PERIPH_SYS_CFG->PERIPH_SYS_CFG_REG2 = CPU1_SYS_CFG->PERIPH_SYS_CFG_REG2;
-    PERIPH_SYS_CFG->PERIPH_SYS_CFG_REG3 = CPU1_SYS_CFG->PERIPH_SYS_CFG_REG3;
-    PERIPH_SYS_CFG->PERIPH_SYS_CFG_REG4 = CPU1_SYS_CFG->PERIPH_SYS_CFG_REG4;
-    PERIPH_SYS_CFG->PERIPH_SYS_CRG_AXI_CLK_TOP_RST_N_REG0 = CPU1_SYS_CFG->PERIPH_SYS_CRG_AXI_CLK_TOP_RST_N_REG0;
-    PERIPH_SYS_CFG->PERIPH_SYS_CRG_SYS0_APB_CLK_TOP_RST_N_REG0 = CPU1_SYS_CFG->PERIPH_SYS_CRG_SYS0_APB_CLK_TOP_RST_N_REG0;
-    PERIPH_SYS_CFG->PERIPH_SYS_CRG_SYS1_APB_CLK_TOP_RST_N_REG0 = CPU1_SYS_CFG->PERIPH_SYS_CRG_SYS1_APB_CLK_TOP_RST_N_REG0;
-    PERIPH_SYS_CFG->PERIPH_SYS_CRG_AHB_CLK_TOP_RST_N_REG0 = CPU1_SYS_CFG->PERIPH_SYS_CRG_AHB_CLK_TOP_RST_N_REG0;
-    PERIPH_SYS_CFG->PERIPH_SYS_CFG_LOCK = 0x1;
-}
-
-static void top_sys_lock_enable()
-{
-    TOP_DIG_CFG->TOP_SYS_CFG_REG1 = CPU1_SYS_CFG->TOP_SYS_CFG_REG1;
-    TOP_DIG_CFG->TOP_SYS_CFG_REG2 = CPU1_SYS_CFG->TOP_SYS_CFG_REG2;
-    TOP_DIG_CFG->TOP_SYS_CFG_REG3 = CPU1_SYS_CFG->TOP_SYS_CFG_REG3;
-    TOP_DIG_CFG->TOP_DIG_CRG_TOP_SYS0_APB_CLK_TOP_RST_N_REG0 = CPU1_SYS_CFG->TOP_DIG_CRG_TOP_SYS0_APB_CLK_TOP_RST_N_REG0;
-    TOP_DIG_CFG->TOP_DIG_CRG_TOP_SYS_AXI_CLK_TOP_RST_N_REG0 = CPU1_SYS_CFG->TOP_DIG_CRG_TOP_SYS_AXI_CLK_TOP_RST_N_REG0;
-    TOP_DIG_CFG->TOP_DIG_CRG_TOP_SYS1_APB_CLK_TOP_RST_N_REG0 = CPU1_SYS_CFG->TOP_DIG_CRG_TOP_SYS1_APB_CLK_TOP_RST_N_REG0;
-    TOP_DIG_CFG->TOP_SYS_CFG_LOCK = 0x1;
-}
-
-
 static void exception_reset_enable(void)
 {
     /* CPU0 窗口：H2X/X2H AHB */
@@ -1118,10 +1079,10 @@ static void exception_reset_enable(void)
 /* 各子系统配置窗口切到本地窗口；CPU1 保持由 CPU0_SYS_CFG 窗口控制 */
 static void sys_cfg_lock(void)
 {
-    ddr_sys_lock_enable();
-    pipe_sys_lock_enable();
-    periph_sys_lock_enable();
-    top_sys_lock_enable();
+    DDR_SYS_CFG->DDR_SYS_CFG_LOCK = 0x1U;
+    PIPE_SYS_CFG->PIPE_SYS_CFG_LOCK = 0x1U;
+    PERIPH_SYS_CFG->PERIPH_SYS_CFG_LOCK = 0x1U;
+    TOP_DIG_CFG->TOP_SYS_CFG_LOCK = 0x1U;
 }
 
 static void pll_demo_ddr_ip_clk_cfg(void)
